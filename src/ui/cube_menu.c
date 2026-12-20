@@ -10,6 +10,10 @@
 #define CUBE_PI 3.14159265359f
 #define CUBE_PATH_COUNT 8
 #define CUBE_SCENE_CAPACITY (LUNA_MENU_VISIBLE_ROWS+1)
+/* Each authored path has one independent motion/selection state slot. */
+#if CUBE_SCENE_CAPACITY < CUBE_PATH_COUNT
+#error "Cube scene capacity must hold every native PSBBN path"
+#endif
 #define CUBE_LIST_TOP 167
 #define CUBE_LIST_BOTTOM 352
 #define CUBE_SIDE 56.0f
