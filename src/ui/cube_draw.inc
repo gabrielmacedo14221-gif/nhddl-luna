@@ -236,8 +236,7 @@ static void cubeDrawScrollingRows(const CubeMenu *m,const LunaCubeHub *hub,
     float alpha=opacity*cubeListVisibility(m,row)*(selected?1:.65f);
     const char *label=hub->literalLabels?hub->labels[row]:lunaText(hub->labels[row]);
     int y=(int)roundf(cubeSY(cubeListY(m,row,m->scroll)));
-    uint64_t color=selected?GS_SETREG_RGBA(0xF0,0xFA,0xFF,0x80):HeaderTextColor;
-    uiCubeMenuTextDraw(left,y,right-12,6,cubeTextFade(color,alpha),label,0);
+    uiCubeMenuTextDraw(left,y,right-12,6,cubeTextFade(cubeLabelColor(),alpha),label,0);
   }
   gsKit_set_scissor(gsGlobal,GS_SETREG_SCISSOR(0,gsGlobal->Width-1,0,gsGlobal->Height-1));
   if(opacity>.01f)drawListScrollbar((int)cubeSX(36+m->contentOffsetX),top,bottom,hub->count,
@@ -346,9 +345,8 @@ static int cubeDraw(CubeMenu *m,const char *status,int confirming,const LunaCube
   for(int i=0;i<m->itemCount;i++) {
     float alpha=text*(i==m->selected?1:.65f);
     const char *label=hub->literalLabels?labels[i]:lunaText(labels[i]);
-    uint64_t color=i==m->selected?GS_SETREG_RGBA(0xF0,0xFA,0xFF,0x80):HeaderTextColor;
     uiCubeMenuTextDraw(listLeft,listTop+rowStep*i,rowRight-12,6,
-        cubeTextFade(color,alpha),label,0);
+        cubeTextFade(cubeLabelColor(),alpha),label,0);
   }
   }
   ButtonPrompt prompts[]={{ICON_CROSS,lunaText("Open")},
