@@ -1,5 +1,9 @@
 name: Build LUNA PS2 ELF
 
+concurrency:
+  group: renavi-visual-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -25,6 +29,17 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Fetch pinned Neutrino shared-card interface
+        shell: sh
+        run: |
+          mkdir -p ../neutrino
+          git -C ../neutrino init
+          git -C ../neutrino remote add origin https://github.com/dnunezx/neutrino-luna.git
+          git -C ../neutrino fetch --depth=1 origin 53e3ea6cebc2f570be9667b513029c9666c733de
+          git -C ../neutrino checkout --detach FETCH_HEAD
+          test -s ../neutrino/common/include/mmce_shared.h
+          echo "LUNA_NEUTRINO_SOURCE_DIR=$GITHUB_WORKSPACE/../neutrino" >> "$GITHUB_ENV"
+
       - name: Verify PS2 toolchain
         shell: sh
         run: |
@@ -37,7 +52,8 @@ jobs:
         run: |
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DLUNA_ENABLE_PSXCORE=OFF
+            -DLUNA_ENABLE_PSXCORE=OFF \\
+            -DLUNA_NEUTRINO_SOURCE_DIR="$LUNA_NEUTRINO_SOURCE_DIR"
 
       - name: Compile
         run: cmake --build build --parallel 2 --verbose
