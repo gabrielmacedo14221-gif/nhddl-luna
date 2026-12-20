@@ -3,6 +3,7 @@ name: Build
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -31,7 +32,7 @@ jobs:
     - name: Prepare artifacts
       if: steps.make.outcome == 'success'
       run: |
-        mv build/nhddl.elf nhddl.elf
+        mv build/luna.elf luna.elf
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
@@ -39,7 +40,7 @@ jobs:
       with:
         name: artifacts
         path: |
-          nhddl.elf
+          luna.elf
           README.md
           examples/*.yaml
 
