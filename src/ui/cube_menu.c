@@ -36,6 +36,7 @@ enum { CUBE_SUBMENU_MS = 1440 };
 static float cubeClamp(float v) { return fmaxf(0,fminf(1,v)); }
 static float cubeSmooth(float t) {t=cubeClamp(t);return t*t*(3-2*t);}
 static float cubeSin(float degrees) { return sinf(degrees*CUBE_PI/180); }
+static uint64_t cubeLabelColor(void) { return GS_SETREG_RGBA(0x37,0xB5,0xFF,0x80); }
 static CubeVec cubePosition(int i,float seconds) {
   /* Keep the eight original PSBBN/ReNavi trajectories. Coordinates use the
    * same 25-unit conversion as the native scene; no per-frame allocations. */
