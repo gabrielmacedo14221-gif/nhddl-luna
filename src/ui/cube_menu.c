@@ -16,8 +16,7 @@
 #endif
 #define CUBE_LIST_TOP 167
 #define CUBE_LIST_BOTTOM 352
-#define CUBE_SIDE 56.0f
-#define CUBE_CAMERA_RATIO (CUBE_SIDE/40.0f)
+#define CUBE_SIDE 40.0f
 typedef struct { float x,y,z; } CubeVec;
 typedef struct {
   float entry,exit,moveAge,rowFrom,row;
@@ -140,8 +139,9 @@ static void cubeClose(CubeMenu *m,int entering) {
   CubeVec p=cubeRowPosition(m,m->selected,m->firstRow);
   /* camera.bnx: lateral offset 96, vertical -4, near destination z+260.
    * Camera/root handedness is expressed in our projection coordinates. */
-  m->cameraTarget=(CubeVec){-p.x-96*CUBE_CAMERA_RATIO,p.y-4*CUBE_CAMERA_RATIO,
-      500+p.z-260*CUBE_CAMERA_RATIO};
+  const float cameraRatio=m->cubeSide/40.0f;
+  m->cameraTarget=(CubeVec){-p.x-96*cameraRatio,p.y-4*cameraRatio,
+      500+p.z-260*cameraRatio};
 }
 static void cubeStep(CubeMenu *m,uint32_t now) {
   uint32_t dt=now-m->lastMs;m->lastMs=now;
