@@ -52,7 +52,7 @@ jobs:
         run: |
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DLUNA_ENABLE_PSXCORE=OFF \\
+            -DLUNA_ENABLE_PSXCORE=OFF \
             -DLUNA_NEUTRINO_SOURCE_DIR="$LUNA_NEUTRINO_SOURCE_DIR"
 
       - name: Compile
