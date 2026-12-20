@@ -11,9 +11,11 @@
 #define CUBE_PATH_COUNT 8
 #define CUBE_SCENE_CAPACITY (LUNA_MENU_VISIBLE_ROWS+1)
 /* Each authored path has one independent motion/selection state slot. */
-#if CUBE_SCENE_CAPACITY < CUBE_PATH_COUNT
-#error "Cube scene capacity must hold every native PSBBN path"
-#endif
+/* LUNA_MENU_VISIBLE_ROWS is an enum constant, not a preprocessor macro.
+ * A #if expression would treat it as zero and reject the valid 8-slot scene.
+ * Keep this check in the C compiler so the enum value is evaluated correctly. */
+typedef char CubeSceneCapacityMustHoldNativePaths[
+    (CUBE_SCENE_CAPACITY >= CUBE_PATH_COUNT) ? 1 : -1];
 #define CUBE_LIST_TOP 167
 #define CUBE_LIST_BOTTOM 352
 #define CUBE_SIDE 40.0f
