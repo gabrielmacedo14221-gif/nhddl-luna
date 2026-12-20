@@ -20,14 +20,12 @@
 #define CUBE_CAMERA_RATIO (CUBE_SIDE/40.0f)
 typedef struct { float x,y,z; } CubeVec;
 typedef struct {
-  float entry,exit,time,moveAge,rowFrom,row;
+  float entry,exit,moveAge,rowFrom,row;
   float scrollFrom,scroll,listTop,listStep,listLine;
   float cubeTop,cubeStep,cubeSide,contentOffsetX;
   float light[CUBE_SCENE_CAPACITY],lightFrom[CUBE_SCENE_CAPACITY],lightTarget[CUBE_SCENE_CAPACITY];
   float lightAge[CUBE_SCENE_CAPACITY],lightDuration[CUBE_SCENE_CAPACITY];
-  float phase[CUBE_SCENE_CAPACITY],spinProgress[CUBE_SCENE_CAPACITY];
-  float motionRemainder,motionFps;
-  unsigned spinning;
+  float phase[CUBE_SCENE_CAPACITY];
   CubeVec cameraTarget;
   uint32_t lastMs;
   int selected,closing,entering;
@@ -98,40 +96,16 @@ static CubeVec cubeRowPosition(const CubeMenu *m,int row,float scroll) {
   }
   return p;
 }
-/* top_list 0x883c/0xb708/0xb804: selection advances the existing motion
- * timer by 1000 times the change in native mode-6 progress. Evaluate its
- * stateful recurrence at the video cadence, retaining fractional ticks. */
+/* The utility-menu source advances every crystal from one shared elapsed
+ * time. Keep the per-slot phases in sync; selection changes only its light. */
 static void cubeMotionStep(CubeMenu *m,float milliseconds) {
-  float tick=1000/m->motionFps,seconds=1/m->motionFps;
-  float coefficient=1/((3*m->motionFps-5)*.333333f+2.2f);
-  m->motionRemainder+=milliseconds;
-  while(m->motionRemainder>=tick) {
-    m->motionRemainder-=tick;
-    for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
-      float boost=0;
-      if(m->spinning&(1U<<i)) {
-        float previous=m->spinProgress[i];
-        /* Native 3000 ms exponent startup clamps its ramp factor to one. */
-        m->spinProgress[i]+=(1-previous)*coefficient;
-        boost=(m->spinProgress[i]-previous)*1000;
-        if(boost<.5f) {m->spinning&=~(1U<<i);boost=0;}
-      }
-      m->phase[i]+=seconds*(1+boost);
-    }
-  }
+  const float seconds=milliseconds*.001f;
+  for(int i=0;i<CUBE_SCENE_CAPACITY;i++)m->phase[i]+=seconds;
 }
-static void cubeSpin(CubeMenu *m) {
-  if(lunaAnimationInstant(LUNA_ANIM_MENU_MOVE)) {m->spinning=0;return;}
-  int index=m->selected%CUBE_SCENE_CAPACITY;
-  m->spinProgress[index]=0;
-  m->spinning|=1U<<index;
-}
-static void cubeInit(CubeMenu *m,uint32_t now,int selected,float fps) {
+static void cubeInit(CubeMenu *m,uint32_t now,int selected) {
   memset(m,0,sizeof(*m));m->lastMs=now;m->selected=selected;
-  m->motionFps=fps;
   m->row=m->rowFrom=selected;m->moveAge=1000;
   for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {m->lightTarget[i]=i==selected%CUBE_SCENE_CAPACITY;m->lightDuration[i]=150;}
-  cubeSpin(m);
 }
 int uiMenuFirstRow(int first,int visible,int selected,int count) {
   if(count<=visible)return 0;
@@ -146,7 +120,6 @@ static void cubeSelect(CubeMenu *m,int selected,int count) {
   m->selected=selected;
   m->rowFrom=m->row;m->moveAge=0;
   m->scrollFrom=m->scroll;
-  cubeSpin(m);
   for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
     m->lightFrom[i]=m->light[i];m->lightTarget[i]=i==selected%CUBE_SCENE_CAPACITY;
     m->lightAge[i]=0;m->lightDuration[i]=m->lightTarget[i]?150:200;
@@ -176,7 +149,6 @@ static void cubeStep(CubeMenu *m,uint32_t now) {
   m->entry=fminf(500,m->entry+lunaAnimationStep(LUNA_ANIM_MENU_ENTRY,dt,500));
   if(m->closing)m->exit+=lunaAnimationStep(m->entering?LUNA_ANIM_MENU_ENTRY:LUNA_ANIM_MENU_EXIT,dt,m->entering?1440:500);
   else if(!m->submenuOpen) {
-    m->time+=dt*.001f;
     if(lunaAnimationEffects()>0)cubeMotionStep(m,dt);
   }
   if(m->submenuDirection) {
@@ -363,7 +335,7 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   uiCubePanelGlassClose();
   int initial=*selected;
   if(initial<0||initial>=hub->count)initial=0;
-  cubeInit(&menu,uiNowMs(),initial,gsGlobal->Mode==GS_MODE_PAL?50:60);
+  cubeInit(&menu,uiNowMs(),initial);
   menu.itemCount=uiMenuVisibleRows(hub->count);
   *selected=initial;
   menu.cubeSide=hub->roomierLayout?63.0f:CUBE_SIDE;
