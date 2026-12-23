@@ -282,7 +282,7 @@ static int cubeDraw(CubeMenu *m,const char *status,int confirming,const LunaCube
   for(int i=0;i<sceneCount;i++) {
     int row=sceneRows[i];
     float fade=overall;
-    if(hub->scrollable&&i<visibleSceneCount&&i!=portal)
+    if(hub->scrollable&&i<sceneCount&&i!=portal)
       fade*=cubeListVisibility(m,row);
     if(m->submenuOpen&&row!=m->selected)fade*=1-cubeSmooth(submenuProgress);
     if(m->entering&&row!=m->selected)fade*=1-cubeClamp(m->exit/1000);
