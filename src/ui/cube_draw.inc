@@ -274,18 +274,9 @@ static int cubeDraw(CubeMenu *m,const char *status,int confirming,const LunaCube
     pastRow=(int)ceilf(m->scroll)+m->itemCount;
     if(pastRow>hub->count)pastRow=hub->count;
   }
-  const int visibleSceneCount=pastRow-firstRow;
+  const int sceneCount=pastRow-firstRow;
   int sceneRows[CUBE_SCENE_CAPACITY];
-  for(int i=0;i<visibleSceneCount;i++)sceneRows[i]=firstRow+i;
-  int sceneCount=visibleSceneCount;
-  /* Keep exactly eight unique native paths in view. A missing path is added
-   * as a floating crystal instead of tying the scene to the menu's row count. */
-  for(int path=0;path<CUBE_PATH_COUNT&&sceneCount<CUBE_PATH_COUNT;path++) {
-    int present=0;
-    for(int i=0;i<sceneCount;i++)
-      if(sceneRows[i]%CUBE_PATH_COUNT==path){present=1;break;}
-    if(!present)sceneRows[sceneCount++]=path;
-  }
+  for(int i=0;i<sceneCount;i++)sceneRows[i]=firstRow+i;
   int portal=m->submenuOpen?m->selected-firstRow:-1;
   CubeGlass scene[CUBE_SCENE_CAPACITY];int order[CUBE_SCENE_CAPACITY];
   for(int i=0;i<sceneCount;i++) {
