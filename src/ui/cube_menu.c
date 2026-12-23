@@ -422,10 +422,11 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   if(hub->scrollable) {
     const int top=(int)cubeSY(CUBE_LIST_TOP);
     const float unitsPerPixel=480.0f/gsGlobal->Height;
-    menu.listLine=getFontLineHeight()*unitsPerPixel;
+    const int lineHeight=getFontLineHeight();
+    menu.listLine=lineHeight*unitsPerPixel;
     const int step=cubeLabelStep(menu.itemCount,top);
-    const int contentHeight=(int)menu.listLine+(menu.itemCount-1)*step;
-    const int available=CUBE_LIST_BOTTOM-top;
+    const int contentHeight=lineHeight+(menu.itemCount-1)*step;
+    const int available=(int)cubeSY(CUBE_LIST_BOTTOM)-top;
     if(contentHeight<available)top+=(available-contentHeight)/2;
     menu.listTop=top*unitsPerPixel;
     menu.listStep=step*unitsPerPixel;
