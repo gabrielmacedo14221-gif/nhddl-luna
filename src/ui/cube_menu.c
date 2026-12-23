@@ -353,7 +353,7 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   cubeInit(&menu,uiNowMs(),initial);
   menu.itemCount=uiMenuVisibleRows(hub->count);
   *selected=initial;
-  /* Avoid the oversized 63-unit settings variant; all hubs use one scale. */
+  /* Avoid the oversized 63-unit settings variant; all hubs use one compact scale. */
   menu.cubeSide=CUBE_SIDE;
   menu.contentOffsetX=hub->roomierLayout?-7.0f:0;
   if(hub->scrollable) {
