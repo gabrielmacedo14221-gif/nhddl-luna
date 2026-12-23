@@ -47,11 +47,16 @@ static int readDisplay(const char *path, LunaDisplayMode *mode) {
 }
 
 void lunaDisplayConfigure(const char *directory) {
-  activeMode = LUNA_DISPLAY_AUTO;
-  for (int i = 0; i < LUNA_DISPLAY_COUNT; i++)
+  /* New installations use progressive 480p. Interlaced 480i remains an
+   * explicit compatibility choice for CRTs; saved/argv modes still win. */
+  activeMode = LUNA_DISPLAY_480P;
+  for (int i = 1; i < LUNA_DISPLAY_COUNT; i++)
     if (modes[i] == LAUNCHER_OPTIONS.vmode) activeMode = (LunaDisplayMode)i;
   displayPath[0] = '\0';
-  if (!directory || !directory[0]) return;
+  if (!directory || !directory[0]) {
+    LAUNCHER_OPTIONS.vmode = lunaDisplayVMode(activeMode);
+    return;
+  }
   int length = snprintf(displayPath, sizeof(displayPath), "%s%sdisplay.cfg",
       directory, directory[strlen(directory) - 1] == '/' ? "" : "/");
   if (length < 0 || (size_t)length >= sizeof(displayPath)) {

@@ -879,7 +879,7 @@ float getLineWidth(const char *text) {
   while (*cursor) {
     uint32_t character = lunaUTF8Next(&cursor);
     if (character == '\n') {
-      return lineWidth * lunaDisplayAspectScale();
+      return lineWidth;
     }
 
     glyph = getGlyph(character);
@@ -1006,7 +1006,7 @@ int drawTextWindow(int x1, int y1, int x2, int y2, int z, uint64_t color, uint8_
       drawGlyph(glyph, curX, curY, z, color);
     }
 
-    curX += glyph->xadvance * lunaDisplayAspectScale();
+    curX += glyph->xadvance;
     // Account for kerning if kernings are present and next char is not a null terminator
     if (authoredTextLayout && glyph->kernings && (*cursor != '\0')) {
       const char *next = cursor;
@@ -1110,7 +1110,7 @@ void drawTextLineScaled(int x, int y, int right, int z, float scale,
       uint32_t nextCharacter = lunaUTF8Next(&next);
       for (int k = 0; k < glyph->kerningsCount; k++)
         if (glyph->kernings[k].secondChar == nextCharacter)
-          curX += glyph->kernings[k].amount * scale * lunaDisplayAspectScale();
+          curX += glyph->kernings[k].amount * scale;
     }
   }
   gsGlobal->Test->ATST = previousAlphaTest;
@@ -1134,10 +1134,9 @@ void drawTextLineScaledCrisp(int x, int y, int right, int z, float scale,
     if (character == '\n') break;
     const BMFontChar *glyph = getGlyph(character);
     if (!glyph) continue;
-    float aspect = lunaDisplayAspectScale();
-    float left = curX + glyph->xoffset * scale * aspect;
+    float left = curX + glyph->xoffset * scale;
     float top = y + glyph->yoffset * scale;
-    if (left + glyph->width * scale * aspect > right) break;
+    if (left + glyph->width * scale > right) break;
     float endX=left+glyph->width*scale,endY=top+glyph->height*scale;
     GSTEXTURE *page=fontPages[glyph->page];
     int savedFilter=page->Filter;
@@ -1152,13 +1151,13 @@ void drawTextLineScaledCrisp(int x, int y, int right, int z, float scale,
         endX, endY,
         glyph->x + glyph->width + 1, glyph->y + glyph->height + 1, z, color);
     page->Filter=savedFilter;
-    curX += glyph->xadvance * scale * lunaDisplayAspectScale();
+    curX += glyph->xadvance * scale;
     if (glyph->kernings && *cursor) {
       const char *next = cursor;
       uint32_t nextCharacter = lunaUTF8Next(&next);
       for (int k = 0; k < glyph->kerningsCount; k++)
         if (glyph->kernings[k].secondChar == nextCharacter)
-          curX += glyph->kernings[k].amount * scale * lunaDisplayAspectScale();
+          curX += glyph->kernings[k].amount * scale;
     }
   }
   gsGlobal->Test->ATST = previousAlphaTest;
@@ -1186,30 +1185,27 @@ int drawTextMarquee(int x1, int y, int x2, int z, uint64_t color, const char *te
     if (glyph == NULL)
       continue;
 
-    float aspect = lunaDisplayAspectScale();
-    float glyphLeft = curX + glyph->xoffset * aspect;
-    float glyphWidth = glyph->width * aspect;
-    float glyphRight = glyphLeft + glyphWidth;
+    float glyphLeft = curX + glyph->xoffset;
+    float glyphRight = glyphLeft + glyph->width;
     if (glyph->width > 0 && glyphRight > x1 && glyphLeft < x2) {
       float clippedLeft = (glyphLeft < x1) ? x1 : glyphLeft;
       float clippedRight = (glyphRight > x2) ? x2 : glyphRight;
       float textureScale = (glyph->width + 1.0f) / glyph->width;
-      float u1 = glyph->x + ((clippedLeft - glyphLeft) / aspect) * textureScale;
-      float u2 = glyph->x + ((clippedRight - glyphLeft) / aspect) * textureScale;
-      float unscaledRight = clippedLeft + (clippedRight - clippedLeft) / aspect;
+      float u1 = glyph->x + (clippedLeft - glyphLeft) * textureScale;
+      float u2 = glyph->x + (clippedRight - glyphLeft) * textureScale;
       gsKit_prim_sprite_texture(gsGlobal, fontPages[glyph->page],
                                 clippedLeft, y + glyph->yoffset, u1, glyph->y,
-                                unscaledRight, y + glyph->yoffset + glyph->height,
+                                clippedRight, y + glyph->yoffset + glyph->height,
                                 u2, glyph->y + glyph->height + 1, z, color);
     }
 
-    curX += glyph->xadvance * aspect;
+    curX += glyph->xadvance;
     if (authoredTextLayout && glyph->kernings && *cursor != '\0') {
       const char *next = cursor;
       uint32_t nextCharacter = lunaUTF8Next(&next);
       for (int k = 0; k < glyph->kerningsCount; k++) {
         if (glyph->kernings[k].secondChar == nextCharacter)
-          curX += glyph->kernings[k].amount * aspect;
+          curX += glyph->kernings[k].amount;
       }
     }
   }
