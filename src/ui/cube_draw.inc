@@ -274,16 +274,25 @@ static int cubeDraw(CubeMenu *m,const char *status,int confirming,const LunaCube
     pastRow=(int)ceilf(m->scroll)+m->itemCount;
     if(pastRow>hub->count)pastRow=hub->count;
   }
-  int sceneCount=pastRow-firstRow;
-  /* The PSBBN utility scene always owns eight crystals, even when the
-   * current hub has only seven selectable rows. The last one is decorative. */
-  if(!hub->scrollable&&sceneCount<CUBE_PATH_COUNT)sceneCount=CUBE_PATH_COUNT;
+  const int visibleSceneCount=pastRow-firstRow;
+  int sceneRows[CUBE_SCENE_CAPACITY];
+  for(int i=0;i<visibleSceneCount;i++)sceneRows[i]=firstRow+i;
+  int sceneCount=visibleSceneCount;
+  /* Keep exactly eight unique native paths in view. A missing path is added
+   * as a floating crystal instead of tying the scene to the menu's row count. */
+  for(int path=0;path<CUBE_PATH_COUNT&&sceneCount<CUBE_PATH_COUNT;path++) {
+    int present=0;
+    for(int i=0;i<sceneCount;i++)
+      if(sceneRows[i]%CUBE_PATH_COUNT==path){present=1;break;}
+    if(!present)sceneRows[sceneCount++]=path;
+  }
   int portal=m->submenuOpen?m->selected-firstRow:-1;
   CubeGlass scene[CUBE_SCENE_CAPACITY];int order[CUBE_SCENE_CAPACITY];
   for(int i=0;i<sceneCount;i++) {
-    int row=firstRow+i;
+    int row=sceneRows[i];
     float fade=overall;
-    if(hub->scrollable&&i!=portal)fade*=cubeListVisibility(m,row);
+    if(hub->scrollable&&i<visibleSceneCount&&i!=portal)
+      fade*=cubeListVisibility(m,row);
     if(m->submenuOpen&&row!=m->selected)fade*=1-cubeSmooth(submenuProgress);
     if(m->entering&&row!=m->selected)fade*=1-cubeClamp(m->exit/1000);
     cubeGlassBuild(&scene[i],row,m,camera,fade);order[i]=i;
