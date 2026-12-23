@@ -422,18 +422,21 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   menu.cubeSide=hub->scrollable?25.0f:CUBE_SIDE;
   menu.contentOffsetX=hub->roomierLayout?-7.0f:0;
   if(hub->scrollable) {
-    const int top=(int)cubeSY(CUBE_LIST_TOP);
     const float unitsPerPixel=480.0f/gsGlobal->Height;
-    const int lineHeight=getFontLineHeight();
-    menu.listLine=lineHeight*unitsPerPixel;
-    const int step=cubeLabelStep(menu.itemCount,top);
-    const int contentHeight=lineHeight+(menu.itemCount-1)*step;
-    const int available=(int)cubeSY(CUBE_LIST_BOTTOM)-top;
-    if(contentHeight<available)top+=(available-contentHeight)/2;
-    menu.listTop=top*unitsPerPixel;
-    menu.listStep=step*unitsPerPixel;
+    const float nativeRowHeight=.0583f*480.0f;
+    const int titlePresent=hub->title&&hub->title[0];
+    const int layoutCount=menu.itemCount<1?1:menu.itemCount;
+    /* top_list.sma/layout.inc: lists reserve 4 row intervals for 1..5
+     * options, then 5, 6 and 7 intervals for 6, 7 and 8 visible rows. */
+    const int intervals=layoutCount<=5?4:layoutCount>=8?7:layoutCount-1;
+    const float listHeight=.0875f+.0583f*intervals;
+    const float topFraction=titlePresent?
+        .0875f+(.5f-.5f*listHeight):(.5f-.5f*(listHeight-.0875f));
+    menu.listLine=getFontLineHeight()*unitsPerPixel;
+    menu.listTop=topFraction*480.0f;
+    menu.listStep=nativeRowHeight;
     cubeSetListLayout(&menu,menu.itemCount);
-    // Share the scroll position while allowing separate crystal and label spacing.
+    // Preserve the native eight-row/one-transition-slot scroll ring.
     menu.firstRow=uiMenuFirstRow(0,menu.itemCount,initial,hub->count);
     menu.scroll=menu.scrollFrom=menu.firstRow;
   }
