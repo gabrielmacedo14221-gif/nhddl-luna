@@ -19,11 +19,13 @@ typedef char CubeSceneCapacityMustHoldNativePaths[
 #define CUBE_LIST_TOP 167
 #define CUBE_LIST_BOTTOM 352
 #define CUBE_SIDE 32.0f
+#define CUBE_SCENE_SPREAD 1.25f
+#define CUBE_PATH_3_VERTICAL_OFFSET 87.5f
 typedef struct { float x,y,z; } CubeVec;
 typedef struct {
   float entry,exit,moveAge,rowFrom,row;
   float scrollFrom,scroll,listTop,listStep,listLine;
-  float cubeTop,cubeStep,cubeSide,contentOffsetX;
+  float cubeSide,contentOffsetX;
   float light[CUBE_SCENE_CAPACITY],lightFrom[CUBE_SCENE_CAPACITY],lightTarget[CUBE_SCENE_CAPACITY];
   float lightAge[CUBE_SCENE_CAPACITY],lightDuration[CUBE_SCENE_CAPACITY];
   /* PSBBN keeps drift and spin on independent clocks. */
@@ -88,21 +90,18 @@ static CubeVec cubeRotation(int i,float seconds) {
 static float cubeListY(const CubeMenu *m,float row,float scroll) {
   return m->listTop+(row-scroll)*m->listStep;
 }
-static CubeVec cubeRowPosition(const CubeMenu *m,int row,float scroll) {
+static CubeVec cubeRowPosition(const CubeMenu *m,int row) {
   const int path=row%CUBE_PATH_COUNT;
-  CubeVec p=cubePosition(path,m->movePhase[row%CUBE_SCENE_CAPACITY]);
-  if(m->listStep>0) {
+  CubeVec p=cubePosition(path,m->movePhase[path]);
+  /* Keep all eight crystals on their own PSBBN trajectories. LUNA's camera
+   * projection compresses the cluster, so spread it without tying cubes to
+   * menu-row positions. Path 3 crosses path 6 in projection; lift it slightly
+   * so their silhouettes remain distinct during the full drift cycle. */
+  p.x*=CUBE_SCENE_SPREAD;p.y*=CUBE_SCENE_SPREAD;p.z*=CUBE_SCENE_SPREAD;
+  if(path==3)p.y+=CUBE_PATH_3_VERTICAL_OFFSET;
+  if(m->contentOffsetX!=0) {
     float depthScale=(500+p.z)/500;
-    float center=m->cubeTop+(row-scroll)*m->cubeStep+m->listLine*.5f;
     p.x-=m->contentOffsetX*depthScale;
-    p.y=(240-center)*depthScale;
-  } else {
-    /* The native paths are preserved above. The PS2 projection used by LUNA
-     * compresses their cluster, so spread the scene before projection. The
-     * third path crosses the sixth at the original camera angle; lift it to
-     * keep their silhouettes separate throughout the 2D projection. */
-    p.x*=1.25f;p.y*=1.25f;p.z*=1.25f;
-    if(path==3)p.y+=87.5f;
   }
   return p;
 }
@@ -152,7 +151,7 @@ static void cubeScrollMove(CubeMenu *m,int count,int offset) {
 }
 static void cubeClose(CubeMenu *m,int entering) {
   m->closing=1;m->entering=entering;m->exit=0;
-  CubeVec p=cubeRowPosition(m,m->selected,m->firstRow);
+  CubeVec p=cubeRowPosition(m,m->selected);
   /* camera.bnx: lateral offset 96, vertical -4, near destination z+260.
    * Camera/root handedness is expressed in our projection coordinates. */
   const float cameraRatio=m->cubeSide/40.0f;
@@ -354,7 +353,7 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   cubeInit(&menu,uiNowMs(),initial);
   menu.itemCount=uiMenuVisibleRows(hub->count);
   *selected=initial;
-  /* The original utility menu used a 40-unit crystal even in settings. */
+  /* Avoid the oversized 63-unit settings variant; all hubs use one scale. */
   menu.cubeSide=CUBE_SIDE;
   menu.contentOffsetX=hub->roomierLayout?-7.0f:0;
   if(hub->scrollable) {
@@ -364,8 +363,6 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
     menu.listLine=getFontLineHeight()*unitsPerPixel;
     menu.listStep=cubeLabelStep(menu.itemCount,top)*unitsPerPixel;
     // Share the scroll position while allowing separate crystal and label spacing.
-    menu.cubeTop=hub->roomierLayout?126.0f:menu.listTop;
-    menu.cubeStep=hub->roomierLayout?220.0f/(LUNA_MENU_VISIBLE_ROWS-1):menu.listStep;
     menu.firstRow=uiMenuFirstRow(0,menu.itemCount,initial,hub->count);
     menu.scroll=menu.scrollFrom=menu.firstRow;
   }
