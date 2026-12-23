@@ -19,7 +19,7 @@
 static void mmce_wait_ms(unsigned ms) { usleep(ms * 1000); }
 
 // Compile the same verified slot-1 transaction as the paired Neutrino loader.
-#include "../../../neutrino/common/include/mmce_shared.h"
+#include "neutrino/mmce_shared.h"
 
 void mmceLaunchError(const char *reason) { shared_abort(reason); }
 
