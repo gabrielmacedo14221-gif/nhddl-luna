@@ -384,7 +384,7 @@ static int cubeGlassOutline(const CubeGlass *s,CubeVec camera,CubePoint *inner,C
   }
   return count;
 }
-static void cubeGlowQuad(const CubePoint *p,const float uv[][2],float alpha) {
+static void cubeGlowQuad(const CubePoint *p,const float uv[][2],float alpha,CubeVec tint) {
   /* Four quarter-pixel samples soften raster stair steps without blurring the
    * glass or background. Glow is a screen-space overlay, so use affine UVs. */
   static const float jitter[4][2]={{-.25f,-.25f},{.25f,-.25f},{-.25f,.25f},{.25f,.25f}};
@@ -402,7 +402,7 @@ static void cubeGlowQuad(const CubePoint *p,const float uv[][2],float alpha) {
     for(int j=0;j<4;j++)shifted[j]=(CubePoint){
       p[j].x+jitter[sample][0]*640/gsGlobal->Width,
       p[j].y+(jitter[sample][1]+offsetY)*480/gsGlobal->Height,500};
-    cubeEmit(shifted,uv,4,cubeColor(128,128,128,alpha*.25f*weight),1);
+    cubeEmit(shifted,uv,4,cubeColor(128*tint.x,128*tint.y,128*tint.z,alpha*.25f*weight),1);
   }
 }
 static void cubeGlassHighlight(const CubeGlass *s,CubeVec camera) {
@@ -415,6 +415,8 @@ static void cubeGlassHighlight(const CubeGlass *s,CubeVec camera) {
   CubePoint inner[8],outer[8];int count=cubeGlassOutline(s,camera,inner,outer);
   if(!count)return;
   cubeBind(&cubeMaterial[3],1,0);cubeBlend(2);
+  CubeVec glowTint=(s->style&&s->style->color==LUNA_CUBE_COLOR_PSBBN)?
+      (CubeVec){.62f,.92f,1.30f}:(CubeVec){1,1,1};
   float glow=cubeGlassGlowWidth(s);
   CubePoint feather[8];
   for(int i=0;i<count;i++) {
@@ -431,10 +433,10 @@ static void cubeGlassHighlight(const CubeGlass *s,CubeVec camera) {
     CubePoint p[4]={inner[i],inner[next],outer[i],outer[next]};
     /* Texel centers keep the brightest part attached to the geometric edge. */
     float uv[4][2]={{.5f,.5f/64},{.5f,.5f/64},{.5f,63.5f/64},{.5f,63.5f/64}};
-    cubeGlowQuad(p,uv,alpha);
+    cubeGlowQuad(p,uv,alpha,glowTint);
     CubePoint rim[4]={feather[i],feather[next],inner[i],inner[next]};
     float rimUV[4][2]={{.5f,63.5f/64},{.5f,63.5f/64},{.5f,.5f/64},{.5f,.5f/64}};
-    cubeGlowQuad(rim,rimUV,alpha);
+    cubeGlowQuad(rim,rimUV,alpha,glowTint);
   }
 }
 static void cubeGlassDraw(const CubeGlass *s,CubeVec camera) {
