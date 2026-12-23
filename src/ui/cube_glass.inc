@@ -267,7 +267,11 @@ static void cubeGlassFaces(const CubeGlass *s,CubeVec camera,int pass,CubeVec of
     gloss=.45f+(CUBE_ICE_GLOSS-.45f)*s->paneMix;
   }
   float r=128*brightness,g=r,b=r;
-  if(reflection || pass==CUBE_GLOSS) {
+  if(!s->nativeTint && s->style && s->style->color==LUNA_CUBE_COLOR_PSBBN) {
+    /* The fallback renderer also tints the refraction, not just reflections. */
+    const CubeVec tint=cubeStyleTint(s->style);
+    r*=tint.x;g*=tint.y;b*=tint.z;
+  } else if(reflection || pass==CUBE_GLOSS) {
     if(s->nativeTint) {
       r*=s->tint.x;g*=s->tint.y;b*=s->tint.z;
     }
