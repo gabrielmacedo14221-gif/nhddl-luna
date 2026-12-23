@@ -7,7 +7,7 @@ void uiCubeMenuSetAppearance(const struct LunaMenuCubes *style);
 // Draw a steady pair of samples in the active Appearance submenu.
 void uiCubeAppearancePreviewDraw(float opacity);
 
-enum { LUNA_MENU_VISIBLE_ROWS = 7 };
+enum { LUNA_MENU_VISIBLE_ROWS = 8 };
 static inline int uiMenuVisibleRows(int capacity) {
   if(capacity<1)return 1;
   return capacity<LUNA_MENU_VISIBLE_ROWS?capacity:LUNA_MENU_VISIBLE_ROWS;
@@ -67,13 +67,13 @@ typedef struct {
   int (*input)(void *context, int buttons);
   void (*footer)(void *context, float pageProgress);
   enum { CUBE_LOGO_DEFAULT, CUBE_LOGO_SETTINGS, CUBE_LOGO_SETTINGS_THEMED } logo;
-  // Hubs with more than seven entries scroll through them.
+  // Eight native PSBBN list rows are visible; the ninth scene slot is reused during scrolling.
   int scrollable;
   int roomierLayout;
   int literalLabels;
   int (*drawSubtitle)(void *context, float left, float top, float right, float bottom, float opacity);
 } LunaCubeHub;
-// Up to seven visible rows, with one additional crystal during scrolling.
+// Up to eight visible rows, with one additional crystal during scrolling.
 int uiCubeHubLoop(int *selected, const char *status, const LunaCubeHub *hub);
 // Redraw the active hub or page beneath a blocking picker, without presenting.
 void uiCubeHubDrawBackdrop(void);
