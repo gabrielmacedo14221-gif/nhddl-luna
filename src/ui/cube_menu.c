@@ -146,10 +146,12 @@ static CubeVec cubeListPosition(const CubeMenu *m,int row) {
     case 9:dx=5.5f;dz=-2.0f*cubeListSine(90.0f+.1f*phase)-2.0f;break;
   }
   const float x=m->listBaseX+dx*m->listScale;
-  const float z=m->listBaseZ+dz*m->listScale;
-  const float depth=500.0f+z;
+  const float nativeZ=m->listBaseZ+dz*m->listScale;
+  /* Match uiCubeGenreDraw's native scene conversion: camera Z=600,
+   * LUNA camera Z=-500, hence depth=600-nativeZ and local Z=100-nativeZ. */
+  const float depth=600.0f-nativeZ;
   const float rowY=cubeListY(m,(float)row,m->scroll)+m->listLine*.5f;
-  CubeVec p={-x,(240.0f-rowY)*depth/500.0f+m->listBaseY,z};
+  CubeVec p={-x,(240.0f-rowY)*depth/500.0f+m->listBaseY,100.0f-nativeZ};
   if(m->contentOffsetX!=0)p.x-=m->contentOffsetX*depth/500.0f;
   return p;
 }
