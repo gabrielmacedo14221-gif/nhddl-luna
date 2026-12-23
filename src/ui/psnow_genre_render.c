@@ -81,8 +81,9 @@ typedef struct { float x,y; int visible; } RingScreen;
 static RingScreen project(const PsnowGenreModel *model,PsnowVec p) {
   float depth=600-p.z,scale=500/fmaxf(64,depth);
   scale*=psnowGenreProjectionScale(model);
-  return (RingScreen){(320+p.x*scale)*gsGlobal->Width/640,
-      (240-p.y*scale)*gsGlobal->Height/480,depth>=64};
+  float x=(320+p.x*scale)*gsGlobal->Width/640;
+  x=320+(x-320)*lunaDisplayAspectScale();
+  return (RingScreen){x,(240-p.y*scale)*gsGlobal->Height/480,depth>=64};
 }
 static void scenePlane(const PsnowGenreModel *model,GSTEXTURE *texture,
                         unsigned char occupied[16][16],PsnowVec center,

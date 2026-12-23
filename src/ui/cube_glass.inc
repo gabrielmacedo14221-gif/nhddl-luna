@@ -151,8 +151,13 @@ static void cubeEmit(const CubePoint *p,const float uv[][2],int count,u64 color,
   q[0]=4|16|(blend?64:0)|(gsGlobal->PrimContext<<9);q[1]=GS_PRIM;
   for(int i=0;i<count;i++) {
     float x=p[i].x,y=p[i].y;
-    if(cubeRenderTarget<0) {x=cubeSX(x);y=cubeSY(y);}
-    else {
+    if(cubeRenderTarget<0) {
+      x=cubeSX(x);y=cubeSY(y);
+      /* Shrink each projected crystal around its own center, not the screen
+       * center: this compensates 16:9 pixel geometry without moving the orbit. */
+      float center=cubeSX(cubeRenderScene->left+cubeRenderScene->width*.5f);
+      x=center+(x-center)*lunaDisplayAspectScale();
+    } else {
       x=(x-cubeRenderScene->left)*cubeWork[cubeRenderTarget].Width/cubeRenderScene->width;
       y=(y-cubeRenderScene->top)*cubeWork[cubeRenderTarget].Height/cubeRenderScene->height;
     }

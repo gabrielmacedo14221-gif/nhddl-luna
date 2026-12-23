@@ -326,7 +326,7 @@ void closeFont() {
 }
 
 // Returns icon width
-int getIconWidth(IconType iconType) { return ICONS[iconType].width; }
+int getIconWidth(IconType iconType) { return (int)(ICONS[iconType].width * lunaDisplayAspectScale() + 0.5f); }
 
 // Draws the icon at specified coordinates
 void drawIcon(float x, float y, int z, uint64_t color, IconType iconType) {
@@ -784,12 +784,14 @@ static uint64_t glassTextColor(uint64_t color) {
 // Draws glyph at specified coordinates
 static void drawGlyph(const BMFontChar *glyph, float x, float y, int z, uint64_t color) {
   // Keep native glyph bounds everywhere; source UVs retain the GS sampling fix.
+  float aspect = lunaDisplayAspectScale();
+  float left = x + glyph->xoffset * aspect;
   gsKit_prim_sprite_texture(gsGlobal, fontPages[glyph->page],   // font page
-                            x + glyph->xoffset,                 // x1 (destination)
+                            left,                               // x1 (destination)
                             y + glyph->yoffset,                 // y1
                             glyph->x,                           // u1 (source texture)
                             glyph->y,                           // v1
-                            x + glyph->xoffset + glyph->width,   // x2 (destination)
+                            left + glyph->width,                // x2 (destination)
                             y + glyph->yoffset + glyph->height,  // y2
                             glyph->x + glyph->width + 1,        // u2 (source texture, without +1 all characters are cut off on real hardware)
                             glyph->y + glyph->height + 1,       // v2
@@ -845,7 +847,7 @@ int drawText(int x, int y, int z, int maxWidth, int maxHeight, uint64_t color, c
     }
 
     drawGlyph(glyph, curX, y + curHeight, z, color);
-    curX += glyph->xadvance;
+    curX += glyph->xadvance * lunaDisplayAspectScale();
 
     // Account for kerning if kernings are present and next char is not a null terminator
     if (authoredTextLayout && glyph->kernings && (*cursor != '\0')) {
@@ -853,7 +855,7 @@ int drawText(int x, int y, int z, int maxWidth, int maxHeight, uint64_t color, c
       uint32_t nextCharacter = lunaUTF8Next(&next);
       for (int k = 0; k < glyph->kerningsCount; k++) {
         if (glyph->kernings[k].secondChar == nextCharacter) {
-          curX += glyph->kernings[k].amount;
+          curX += glyph->kernings[k].amount * lunaDisplayAspectScale();
         }
       }
     }
@@ -897,7 +899,7 @@ float getLineWidth(const char *text) {
       }
     }
   }
-  return lineWidth;
+  return lineWidth * lunaDisplayAspectScale();
 }
 
 float getLineDrawWidth(const char *text) {
@@ -919,7 +921,7 @@ float getLineDrawWidth(const char *text) {
           pen += glyph->kernings[k].amount;
     }
   }
-  return extent > pen ? extent : pen;
+  return (extent > pen ? extent : pen) * lunaDisplayAspectScale();
 }
 
 // Draws the text in [x1,y1],[x2,y2] window.
@@ -1011,7 +1013,7 @@ int drawTextWindow(int x1, int y1, int x2, int y2, int z, uint64_t color, uint8_
       uint32_t nextCharacter = lunaUTF8Next(&next);
       for (int k = 0; k < glyph->kerningsCount; k++) {
         if (glyph->kernings[k].secondChar == nextCharacter) {
-          curX += glyph->kernings[k].amount;
+          curX += glyph->kernings[k].amount * lunaDisplayAspectScale();
         }
       }
     }
@@ -1039,7 +1041,7 @@ int getQuickMenuTextWidth(const char *text) {
     if (right > extent) extent = right;
     pen += glyph->xadvance;
   }
-  return extent > pen ? extent : pen;
+  return (extent > pen ? extent : pen) * lunaDisplayAspectScale();
 }
 
 int drawQuickMenuTextWindow(int x1, int y1, int x2, int y2, int z,
@@ -1094,14 +1096,15 @@ void drawTextLineScaled(int x, int y, int right, int z, float scale,
     if (character == '\n') break;
     const BMFontChar *glyph = getGlyph(character);
     if (!glyph) continue;
-    float left = curX + glyph->xoffset * scale;
+    float aspect = lunaDisplayAspectScale();
+    float left = curX + glyph->xoffset * scale * aspect;
     float top = y + glyph->yoffset * scale;
-    if (left + glyph->width * scale > right) break;
+    if (left + glyph->width * scale * aspect > right) break;
     gsKit_prim_sprite_texture(gsGlobal, fontPages[glyph->page],
         left, top, glyph->x, glyph->y,
         left + glyph->width * scale, top + glyph->height * scale,
         glyph->x + glyph->width + 1, glyph->y + glyph->height + 1, z, color);
-    curX += glyph->xadvance * scale;
+    curX += glyph->xadvance * scale * lunaDisplayAspectScale();
     if (authoredTextLayout && glyph->kernings && *cursor) {
       const char *next = cursor;
       uint32_t nextCharacter = lunaUTF8Next(&next);

@@ -5,6 +5,7 @@
 #include <gsKit.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "display.h"
 #include "ui/texture_budget.h"
 
 // Predefined colors
@@ -200,5 +201,6 @@ void drawListScrollbar(int x, int top, int bottom, int total, int first,
                        int visible, int z);
 
 #include "ui/camera_draw.h"
+#include "ui/aspect_draw.h"
 
 #endif

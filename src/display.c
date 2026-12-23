@@ -14,6 +14,12 @@ static const VModeType modes[] = {
     VMODE_NONE, VMODE_NTSC, VMODE_PAL, VMODE_480P, VMODE_720P};
 
 LunaDisplayMode lunaDisplayMode(void) { return activeMode; }
+
+/* OPL-style anamorphic correction: keep artwork proportions in 720p.
+ * The correction is tied to the selected output mode; no extra setting is saved. */
+float lunaDisplayAspectScale(void) {
+  return LAUNCHER_OPTIONS.vmode == VMODE_720P ? 0.75f : 1.0f;
+}
 VModeType lunaDisplayVMode(LunaDisplayMode mode) {
   return mode >= 0 && mode < LUNA_DISPLAY_COUNT ? modes[mode] : VMODE_NONE;
 }

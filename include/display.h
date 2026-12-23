@@ -11,6 +11,8 @@ typedef enum {
 void lunaDisplayConfigure(const char *directory);
 LunaDisplayMode lunaDisplayMode(void);
 VModeType lunaDisplayVMode(LunaDisplayMode mode);
+// Horizontal pixel-aspect correction used automatically by the 720p GUI.
+float lunaDisplayAspectScale(void);
 const char *lunaDisplayLabel(LunaDisplayMode mode);
 // Call only after the user confirms a working output mode.
 int lunaDisplaySave(LunaDisplayMode mode);
