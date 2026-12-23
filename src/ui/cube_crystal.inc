@@ -24,16 +24,14 @@ static void crystalBuild(CubeCrystalFace *faces,const CubeGlass *s,CubeVec camer
   CubePoint center=cubeProject(s->position,camera);
   CubeVec tint=cubeStyleTint(s->style);
   float focus=cubeClamp(s->highlight);
-  if(s->style->color==LUNA_CUBE_COLOR_PSBBN) {
-    /* PSBBN idle crystals stay subdued blue-gray; selection lifts the glass
-     * into the cyan/blue range and the silhouette receives a cyan halo. */
-    tint=(CubeVec){.34f+.18f*focus,.42f+.42f*focus,.58f+.65f*focus};
-  } else if(s->style->color==LUNA_CUBE_COLOR_ORIGINAL)
+  if(s->style->color==LUNA_CUBE_COLOR_ORIGINAL)
     tint=(CubeVec){1-focus,1+.5f*focus,1+focus};
-  else {
+  else if(s->style->color!=LUNA_CUBE_COLOR_PSBBN) {
     float light=1+.36f*focus;
     tint=(CubeVec){light*tint.x,light*tint.y,light*tint.z};
   }
+  /* PSBBN keeps one material color on every crystal; selection is expressed
+   * by the native-style silhouette/light pass, not by recoloring one cube. */
   for(int f=0;f<6;f++) {
     CubeCrystalFace *face=&faces[f];
     CubeVec n=s->face[f].normal;
@@ -75,7 +73,6 @@ static void crystalDepth(int test) {
 
 enum CrystalPass { CRYSTAL_REFRACT,CRYSTAL_EMBOSS,CRYSTAL_FLAT,CRYSTAL_MASK,CRYSTAL_REFLECT };
 static void crystalFaces(const CubeCrystalFace *faces,int front,enum CrystalPass pass,float shift) {
-  static const float tile[6][2]={{0,0},{.5f,0},{.5f,.5f},{0,.5f},{.25f,0},{0,.25f}};
   const CubeGlass *s=cubeRenderScene;
   int textured=pass!=CRYSTAL_FLAT && pass!=CRYSTAL_MASK;
   int emboss=pass==CRYSTAL_EMBOSS;
@@ -106,8 +103,11 @@ static void crystalFaces(const CubeCrystalFace *faces,int front,enum CrystalPass
         float u,t;
         if(emboss) {
           const float *uv=cubeUnitMesh[f][j]+6;
-          u=(uv[0]+tile[f][0]+shift)*q;
-          t=(uv[1]+tile[f][1]+shift)*q;
+          /* TEXCBUMP is one 64x64 BIOS map, not a six-face texture atlas.
+           * Reusing its full continuous UV domain avoids artificial seams
+           * where the old per-face offsets crossed the map. */
+          u=(uv[0]+shift)*q;
+          t=(uv[1]+shift)*q;
         } else if(pass==CRYSTAL_REFLECT) {
           u=v->ru;t=v->rv;
         } else {
