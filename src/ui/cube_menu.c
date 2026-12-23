@@ -9,23 +9,22 @@
 #include "ui/underground.h"
 #define CUBE_PI 3.14159265359f
 #define CUBE_PATH_COUNT 8
+#define CUBE_LIST_PATTERN_COUNT 10
+#define CUBE_LIST_RING_COUNT 9
 #define CUBE_SCENE_CAPACITY (LUNA_MENU_VISIBLE_ROWS+1)
-/* Each authored path has one independent motion/selection state slot. */
-/* LUNA_MENU_VISIBLE_ROWS is an enum constant, not a preprocessor macro.
- * A #if expression would treat it as zero and reject the valid 8-slot scene.
- * Keep this check in the C compiler so the enum value is evaluated correctly. */
+/* Keep the utility menu's eight paths separate from the list's ten patterns. */
 typedef char CubeSceneCapacityMustHoldNativePaths[
-    (CUBE_SCENE_CAPACITY >= CUBE_PATH_COUNT) ? 1 : -1];
+    (CUBE_SCENE_CAPACITY >= CUBE_LIST_RING_COUNT) ? 1 : -1];
 #define CUBE_LIST_TOP 167
 #define CUBE_LIST_BOTTOM 352
-#define CUBE_SIDE 32.0f
-#define CUBE_SCENE_SPREAD 1.25f
-#define CUBE_PATH_3_VERTICAL_OFFSET 87.5f
+#define CUBE_SIDE 40.0f
 typedef struct { float x,y,z; } CubeVec;
 typedef struct {
   float entry,exit,moveAge,rowFrom,row;
   float scrollFrom,scroll,listTop,listStep,listLine;
   float cubeSide,contentOffsetX;
+  float listBaseX,listBaseY,listBaseZ,listScale;
+  int listMode,crystalSeed;
   float light[CUBE_SCENE_CAPACITY],lightFrom[CUBE_SCENE_CAPACITY],lightTarget[CUBE_SCENE_CAPACITY];
   float lightAge[CUBE_SCENE_CAPACITY],lightDuration[CUBE_SCENE_CAPACITY];
   /* PSBBN keeps drift and spin on independent clocks. */
@@ -87,18 +86,77 @@ static CubeVec cubeRotation(int i,float seconds) {
   }
   return (CubeVec){x*CUBE_PI/180.0f,y*CUBE_PI/180.0f,z*CUBE_PI/180.0f};
 }
+static float cubeListSine(float degrees) {
+  return sinf(0.017453289f*degrees);
+}
+static CubeVec cubeListRotation(int pattern,float phase) {
+  float x=0,y=0,z=0;
+  switch(pattern) {
+    case 0:x=.05f*phase;y=-.15f*phase;z=.1f*phase;break;
+    case 1:x=.05f*phase;y=-.1f*phase;z=45.0f+.1f*phase;break;
+    case 2:x=45.0f-.1f*phase;y=.15f*phase;z=.1f*phase;break;
+    case 3:x=.1f*phase;y=45.0f+.15f*phase;z=-.05f*phase;break;
+    case 4:x=30.0f+.1f*phase;y=-.05f*phase;z=.1f*phase;break;
+    case 5:x=.1f*phase;y=.14f*phase;z=.05f*phase;break;
+    case 6:x=.12f*phase;y=.15f*phase;z=.1f*phase;break;
+    case 7:x=.1f*phase;y=45.0f+.1f*phase;z=45.0f+.1f*phase;break;
+    case 8:x=45.0f-.1f*phase;y=.15f*phase;z=.1f*phase;break;
+    case 9:x=.1f*phase;y=45.0f+.15f*phase;z=-.05f*phase;break;
+  }
+  const float radians=.017453289f;
+  return (CubeVec){x*radians,y*radians,z*radians};
+}
 static float cubeListY(const CubeMenu *m,float row,float scroll) {
   return m->listTop+(row-scroll)*m->listStep;
 }
+static void cubeSetListLayout(CubeMenu *m,int count) {
+  if(count>8)count=8;
+  if(count<=3) {
+    m->listBaseX=195.0f;m->listBaseY=5.0f;m->listBaseZ=230.0f;m->listScale=15.0f;
+  } else if(count==4) {
+    m->listBaseX=195.0f;m->listBaseY=-5.0f;m->listBaseZ=220.0f;m->listScale=18.0f;
+  } else if(count==5) {
+    m->listBaseX=195.0f;m->listBaseY=-15.0f;m->listBaseZ=205.0f;m->listScale=20.5f;
+  } else if(count==6) {
+    m->listBaseX=200.0f;m->listBaseY=-15.0f;m->listBaseZ=185.0f;m->listScale=22.5f;
+  } else if(count==7) {
+    m->listBaseX=202.5f;m->listBaseY=-15.0f;m->listBaseZ=170.0f;m->listScale=24.0f;
+  } else {
+    m->listBaseX=205.0f;m->listBaseY=-15.0f;m->listBaseZ=150.0f;m->listScale=25.0f;
+  }
+}
+/* List crystals use top_list.sma's own ten trajectories and nine-slot ring.
+ * Convert the native world point so its projected center tracks the matching
+ * text row, including the fractional row while a scroll is in progress. */
+static CubeVec cubeListPosition(const CubeMenu *m,int row) {
+  const int ring=row%CUBE_LIST_RING_COUNT;
+  const int pattern=(ring+m->crystalSeed)%CUBE_LIST_PATTERN_COUNT;
+  const float phase=m->movePhase[ring]*36.0f;
+  float dx=0,dz=0;
+  switch(pattern) {
+    case 0:dx=0.0f;dz=1.0f-1.5f*cubeListSine(30.0f+.1f*phase);break;
+    case 1:dx=1.2f;dz=4.0f+cubeListSine(60.0f+.2f*phase);break;
+    case 2:dx=2.0f;dz=-2.5f*cubeListSine(90.0f-.1f*phase)-5.0f;break;
+    case 3:dx=-1.8f;dz=4.5f-cubeListSine(30.0f-.08f*phase);break;
+    case 4:dx=2.5f;dz=3.5f-2.0f*cubeListSine(.1f*phase);break;
+    case 5:dx=0.0f;dz=1.5f-2.5f*cubeListSine(30.0f+.1f*phase);break;
+    case 6:dx=-2.5f;dz=3.0f*cubeListSine(60.0f+.2f*phase)-4.0f;break;
+    case 7:dx=1.5f;dz=1.5f+cubeListSine(90.0f-.1f*phase);break;
+    case 8:dx=-1.5f;dz=5.0f-1.5f*cubeListSine(30.0f-.08f*phase);break;
+    case 9:dx=5.5f;dz=-2.0f*cubeListSine(90.0f+.1f*phase)-2.0f;break;
+  }
+  const float x=m->listBaseX+dx*m->listScale;
+  const float z=m->listBaseZ+dz*m->listScale;
+  const float depth=500.0f+z;
+  const float rowY=cubeListY(m,(float)row,m->scroll)+m->listLine*.5f;
+  CubeVec p={-x,(240.0f-rowY)*depth/500.0f+m->listBaseY,z};
+  if(m->contentOffsetX!=0)p.x-=m->contentOffsetX*depth/500.0f;
+  return p;
+}
 static CubeVec cubeRowPosition(const CubeMenu *m,int row) {
+  if(m->listMode)return cubeListPosition(m,row);
   const int path=row%CUBE_PATH_COUNT;
   CubeVec p=cubePosition(path,m->movePhase[path]);
-  /* Keep all eight crystals on their own PSBBN trajectories. LUNA's camera
-   * projection compresses the cluster, so spread it without tying cubes to
-   * menu-row positions. Path 3 crosses path 6 in projection; lift it slightly
-   * so their silhouettes remain distinct during the full drift cycle. */
-  p.x*=CUBE_SCENE_SPREAD;p.y*=CUBE_SCENE_SPREAD;p.z*=CUBE_SCENE_SPREAD;
-  if(path==3)p.y+=CUBE_PATH_3_VERTICAL_OFFSET;
   if(m->contentOffsetX!=0) {
     float depthScale=(500+p.z)/500;
     p.x-=m->contentOffsetX*depthScale;
@@ -116,10 +174,14 @@ static void cubeMotionStep(CubeMenu *m,float milliseconds,int moveEnabled) {
     if(moveEnabled)m->movePhase[i]+=seconds;
   }
 }
-static void cubeInit(CubeMenu *m,uint32_t now,int selected) {
+static void cubeInit(CubeMenu *m,uint32_t now,int selected,int listMode) {
   memset(m,0,sizeof(*m));m->lastMs=now;m->selected=selected;
+  m->listMode=listMode;m->crystalSeed=(int)((now/1000U)%CUBE_LIST_PATTERN_COUNT);
   m->row=m->rowFrom=selected;m->moveAge=1000;
-  for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {m->lightTarget[i]=i==selected%CUBE_SCENE_CAPACITY;m->lightDuration[i]=150;}
+  const int ring=selected%(listMode?CUBE_LIST_RING_COUNT:CUBE_PATH_COUNT);
+  for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
+    m->lightTarget[i]=i==ring;m->lightDuration[i]=150;
+  }
 }
 int uiMenuFirstRow(int first,int visible,int selected,int count) {
   if(count<=visible)return 0;
@@ -134,8 +196,9 @@ static void cubeSelect(CubeMenu *m,int selected,int count) {
   m->selected=selected;
   m->rowFrom=m->row;m->moveAge=0;
   m->scrollFrom=m->scroll;
+  const int selectedRing=selected%(m->listMode?CUBE_LIST_RING_COUNT:CUBE_PATH_COUNT);
   for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
-    m->lightFrom[i]=m->light[i];m->lightTarget[i]=i==selected%CUBE_SCENE_CAPACITY;
+    m->lightFrom[i]=m->light[i];m->lightTarget[i]=i==selectedRing;
     m->lightAge[i]=0;m->lightDuration[i]=m->lightTarget[i]?150:200;
   }
 }
@@ -350,18 +413,23 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   uiCubePanelGlassClose();
   int initial=*selected;
   if(initial<0||initial>=hub->count)initial=0;
-  cubeInit(&menu,uiNowMs(),initial);
+  cubeInit(&menu,uiNowMs(),initial,hub->scrollable);
   menu.itemCount=uiMenuVisibleRows(hub->count);
   *selected=initial;
-  /* Avoid the oversized 63-unit settings variant; all hubs use one compact scale. */
-  menu.cubeSide=CUBE_SIDE;
+  /* Utility-menu crystals use native scale 40; list crystals use 25. */
+  menu.cubeSide=hub->scrollable?25.0f:CUBE_SIDE;
   menu.contentOffsetX=hub->roomierLayout?-7.0f:0;
   if(hub->scrollable) {
     const int top=(int)cubeSY(CUBE_LIST_TOP);
     const float unitsPerPixel=480.0f/gsGlobal->Height;
-    menu.listTop=top*unitsPerPixel;
     menu.listLine=getFontLineHeight()*unitsPerPixel;
-    menu.listStep=cubeLabelStep(menu.itemCount,top)*unitsPerPixel;
+    const int step=cubeLabelStep(menu.itemCount,top);
+    const int contentHeight=(int)menu.listLine+(menu.itemCount-1)*step;
+    const int available=CUBE_LIST_BOTTOM-top;
+    if(contentHeight<available)top+=(available-contentHeight)/2;
+    menu.listTop=top*unitsPerPixel;
+    menu.listStep=step*unitsPerPixel;
+    cubeSetListLayout(&menu,menu.itemCount);
     // Share the scroll position while allowing separate crystal and label spacing.
     menu.firstRow=uiMenuFirstRow(0,menu.itemCount,initial,hub->count);
     menu.scroll=menu.scrollFrom=menu.firstRow;
