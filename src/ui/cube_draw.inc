@@ -275,6 +275,9 @@ static int cubeDraw(CubeMenu *m,const char *status,int confirming,const LunaCube
     if(pastRow>hub->count)pastRow=hub->count;
   }
   int sceneCount=pastRow-firstRow;
+  /* The PSBBN utility scene always owns eight crystals, even when the
+   * current hub has only seven selectable rows. The last one is decorative. */
+  if(!hub->scrollable&&sceneCount<CUBE_PATH_COUNT)sceneCount=CUBE_PATH_COUNT;
   int portal=m->submenuOpen?m->selected-firstRow:-1;
   CubeGlass scene[CUBE_SCENE_CAPACITY];int order[CUBE_SCENE_CAPACITY];
   for(int i=0;i<sceneCount;i++) {
