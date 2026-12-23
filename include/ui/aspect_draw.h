@@ -1,6 +1,8 @@
 #ifndef LUNA_UI_ASPECT_DRAW_H
 #define LUNA_UI_ASPECT_DRAW_H
 
+#include <math.h>
+
 /* Match OPL's pixel-aspect correction for textured artwork. Positions stay
  * in the existing 640x480 layout; only horizontal artwork dimensions shrink
  * by 3/4 in 720p so square art remains square on a 16:9 output. */
@@ -85,7 +87,9 @@ static inline void lunaAspectQuadGouraudTexture(GSGLOBAL *g, GSTEXTURE *t,
     float x3,float y3,float u3,float v3,float x4,float y4,float u4,float v4,
     int z,uint64_t c1,uint64_t c2,uint64_t c3,uint64_t c4) {
   float s=lunaDisplayAspectScale();
-  if(s!=1.0f) {
+  if(s!=1.0f && !lunaAspectFullScreen(g,
+      fminf(fminf(x1,x2),fminf(x3,x4)),fminf(fminf(y1,y2),fminf(y3,y4)),
+      fmaxf(fmaxf(x1,x2),fmaxf(x3,x4)),fmaxf(fmaxf(y1,y2),fmaxf(y3,y4)))) {
     float center=(x1+x2+x3+x4)*0.25f;
     x1=center+(x1-center)*s; x2=center+(x2-center)*s;
     x3=center+(x3-center)*s; x4=center+(x4-center)*s;
