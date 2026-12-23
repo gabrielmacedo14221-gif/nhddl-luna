@@ -252,6 +252,7 @@ static CubeVec cubeStyleTint(const LunaMenuCubes *style) {
     [LUNA_CUBE_COLOR_ROSE]={1.33f,.66f,.88f},
     [LUNA_CUBE_COLOR_GREEN]={.65f,1.24f,.78f},
     [LUNA_CUBE_COLOR_GOLD]={1.34f,1.07f,.55f},
+    [LUNA_CUBE_COLOR_PSBBN]={.42f,.68f,1.18f},
   };
   return tints[style->color];
 }
