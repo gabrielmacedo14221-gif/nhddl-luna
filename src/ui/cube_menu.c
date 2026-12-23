@@ -18,7 +18,7 @@ typedef char CubeSceneCapacityMustHoldNativePaths[
     (CUBE_SCENE_CAPACITY >= CUBE_PATH_COUNT) ? 1 : -1];
 #define CUBE_LIST_TOP 167
 #define CUBE_LIST_BOTTOM 352
-#define CUBE_SIDE 40.0f
+#define CUBE_SIDE 32.0f
 typedef struct { float x,y,z; } CubeVec;
 typedef struct {
   float entry,exit,moveAge,rowFrom,row;
@@ -26,7 +26,8 @@ typedef struct {
   float cubeTop,cubeStep,cubeSide,contentOffsetX;
   float light[CUBE_SCENE_CAPACITY],lightFrom[CUBE_SCENE_CAPACITY],lightTarget[CUBE_SCENE_CAPACITY];
   float lightAge[CUBE_SCENE_CAPACITY],lightDuration[CUBE_SCENE_CAPACITY];
-  float phase[CUBE_SCENE_CAPACITY];
+  /* PSBBN keeps drift and spin on independent clocks. */
+  float movePhase[CUBE_SCENE_CAPACITY],spinPhase[CUBE_SCENE_CAPACITY];
   CubeVec cameraTarget;
   uint32_t lastMs;
   int selected,closing,entering;
@@ -88,20 +89,33 @@ static float cubeListY(const CubeMenu *m,float row,float scroll) {
   return m->listTop+(row-scroll)*m->listStep;
 }
 static CubeVec cubeRowPosition(const CubeMenu *m,int row,float scroll) {
-  CubeVec p=cubePosition(row%CUBE_PATH_COUNT,m->phase[row%CUBE_SCENE_CAPACITY]);
+  const int path=row%CUBE_PATH_COUNT;
+  CubeVec p=cubePosition(path,m->movePhase[row%CUBE_SCENE_CAPACITY]);
   if(m->listStep>0) {
     float depthScale=(500+p.z)/500;
     float center=m->cubeTop+(row-scroll)*m->cubeStep+m->listLine*.5f;
     p.x-=m->contentOffsetX*depthScale;
     p.y=(240-center)*depthScale;
+  } else {
+    /* The native paths are preserved above. The PS2 projection used by LUNA
+     * compresses their cluster, so spread the scene before projection. The
+     * third path crosses the sixth at the original camera angle; lift it to
+     * keep their silhouettes separate throughout the 2D projection. */
+    p.x*=1.25f;p.y*=1.25f;p.z*=1.25f;
+    if(path==3)p.y+=87.5f;
   }
   return p;
 }
 /* The utility-menu source advances every crystal from one shared elapsed
  * time. Keep the per-slot phases in sync; selection changes only its light. */
-static void cubeMotionStep(CubeMenu *m,float milliseconds) {
+static void cubeMotionStep(CubeMenu *m,float milliseconds,int moveEnabled) {
   const float seconds=milliseconds*.001f;
-  for(int i=0;i<CUBE_SCENE_CAPACITY;i++)m->phase[i]+=seconds;
+  for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
+    /* Native cubes keep spinning during the camera/selection transition;
+     * only their drift clock pauses while the camera is inside the menu. */
+    m->spinPhase[i]+=seconds;
+    if(moveEnabled)m->movePhase[i]+=seconds;
+  }
 }
 static void cubeInit(CubeMenu *m,uint32_t now,int selected) {
   memset(m,0,sizeof(*m));m->lastMs=now;m->selected=selected;
@@ -150,9 +164,8 @@ static void cubeStep(CubeMenu *m,uint32_t now) {
   if(dt>250)return;
   m->entry=fminf(500,m->entry+lunaAnimationStep(LUNA_ANIM_MENU_ENTRY,dt,500));
   if(m->closing)m->exit+=lunaAnimationStep(m->entering?LUNA_ANIM_MENU_ENTRY:LUNA_ANIM_MENU_EXIT,dt,m->entering?1440:500);
-  else if(!m->submenuOpen) {
-    if(lunaAnimationEffects()>0)cubeMotionStep(m,dt);
-  }
+  if(lunaAnimationEffects()>0)
+    cubeMotionStep(m,dt,!m->submenuOpen&&!m->closing);
   if(m->submenuDirection) {
     m->submenuAge=fmaxf(0,fminf(CUBE_SUBMENU_MS,
         m->submenuAge+lunaAnimationStep(m->submenuDirection>0?LUNA_ANIM_MENU_ENTRY:LUNA_ANIM_MENU_EXIT,dt,CUBE_SUBMENU_MS)*m->submenuDirection));
@@ -341,7 +354,8 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   cubeInit(&menu,uiNowMs(),initial);
   menu.itemCount=uiMenuVisibleRows(hub->count);
   *selected=initial;
-  menu.cubeSide=hub->roomierLayout?63.0f:CUBE_SIDE;
+  /* The original utility menu used a 40-unit crystal even in settings. */
+  menu.cubeSide=CUBE_SIDE;
   menu.contentOffsetX=hub->roomierLayout?-7.0f:0;
   if(hub->scrollable) {
     const int top=(int)cubeSY(CUBE_LIST_TOP);
