@@ -23,8 +23,12 @@ static u64 crystalColor(CubeVec tint,float amount,float glint) {
 static void crystalBuild(CubeCrystalFace *faces,const CubeGlass *s,CubeVec camera) {
   CubePoint center=cubeProject(s->position,camera);
   CubeVec tint=cubeStyleTint(s->style);
-  float focus=s->highlight;
-  if(s->style->color==LUNA_CUBE_COLOR_ORIGINAL)
+  float focus=cubeClamp(s->highlight);
+  if(s->style->color==LUNA_CUBE_COLOR_PSBBN) {
+    /* PSBBN idle crystals stay subdued blue-gray; selection lifts the glass
+     * into the cyan/blue range and the silhouette receives a cyan halo. */
+    tint=(CubeVec){.34f+.18f*focus,.42f+.42f*focus,.58f+.65f*focus};
+  } else if(s->style->color==LUNA_CUBE_COLOR_ORIGINAL)
     tint=(CubeVec){1-focus,1+.5f*focus,1+focus};
   else {
     float light=1+.36f*focus;
