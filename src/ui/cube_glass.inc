@@ -195,7 +195,7 @@ static void cubeGlassBuildFaces(CubeGlass *s,CubeVec angles,CubeVec size,CubeVec
 }
 static void cubeGlassBuild(CubeGlass *s,int row,const CubeMenu *m,CubeVec camera,float fade) {
   int index=row%CUBE_SCENE_CAPACITY;
-  memset(s,0,sizeof(*s));s->position=cubeRowPosition(m,row,m->scroll);
+  memset(s,0,sizeof(*s));s->position=cubeRowPosition(m,row);
   s->style=&cubeMenuStyle;
   CubeVec angles=cubeRotation(row%CUBE_PATH_COUNT,m->spinPhase[index]);
   const float side=m->cubeSide;
