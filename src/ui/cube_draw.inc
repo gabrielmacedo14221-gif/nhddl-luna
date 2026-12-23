@@ -208,7 +208,7 @@ void uiCubeSubmenuPageDraw(const LunaCubePage *page,int selected,
 }
 static int cubeLabelStep(int count,int top) {
   const int line=getFontLineHeight();
-  int step=(int)lroundf(480.0f*.0583f);
+  int step=(int)lroundf(gsGlobal->Height*.0583f);
   if(count>1) {
     const int fitStep=(CUBE_LIST_BOTTOM-top-line)/(count-1);
     if(fitStep<step)step=fitStep;
