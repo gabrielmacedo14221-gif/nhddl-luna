@@ -14,7 +14,7 @@ static inline int lunaAspectFullScreen(GSGLOBAL *g,float minX,float minY,float m
 static inline void lunaAspectLine(GSGLOBAL *g,float x1,float y1,float x2,float y2,
     int z,uint64_t color) {
   float s=lunaDisplayAspectScale(),center=(x1+x2)*0.5f;
-  if(!lunaAspectFullScreen(g,fminf(x1,x2),fminf(y1,y2),fmaxf(x1,x2),fmaxf(y1,y2))) {
+  if(!(fminf(x1,x2)<=0 && fmaxf(x1,x2)>=g->Width)) {
     x1=center+(x1-center)*s; x2=center+(x2-center)*s;
   }
   gsKit_prim_line(g,x1,y1,x2,y2,z,color);
