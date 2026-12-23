@@ -195,9 +195,11 @@ static void cubeGlassBuildFaces(CubeGlass *s,CubeVec angles,CubeVec size,CubeVec
 }
 static void cubeGlassBuild(CubeGlass *s,int row,const CubeMenu *m,CubeVec camera,float fade) {
   int index=row%CUBE_SCENE_CAPACITY;
-  memset(s,0,sizeof(*s));s->position=cubeRowPosition(m,row,m->scroll);
+  memset(s,0,sizeof(*s));s->position=cubeRowPosition(m,row);
   s->style=&cubeMenuStyle;
-  CubeVec angles=cubeRotation(row%CUBE_PATH_COUNT,m->phase[index]);
+  CubeVec angles=m->listMode?
+      cubeListRotation((index+m->crystalSeed)%CUBE_LIST_PATTERN_COUNT,m->spinPhase[index]*36.0f):
+      cubeRotation(row%CUBE_PATH_COUNT,m->spinPhase[index]);
   const float side=m->cubeSide;
   s->side=side;
   CubeVec size={side,side,side};
@@ -252,6 +254,7 @@ static CubeVec cubeStyleTint(const LunaMenuCubes *style) {
     [LUNA_CUBE_COLOR_ROSE]={1.33f,.66f,.88f},
     [LUNA_CUBE_COLOR_GREEN]={.65f,1.24f,.78f},
     [LUNA_CUBE_COLOR_GOLD]={1.34f,1.07f,.55f},
+    [LUNA_CUBE_COLOR_PSBBN]={.42f,.68f,1.18f},
   };
   return tints[style->color];
 }
@@ -266,7 +269,11 @@ static void cubeGlassFaces(const CubeGlass *s,CubeVec camera,int pass,CubeVec of
     gloss=.45f+(CUBE_ICE_GLOSS-.45f)*s->paneMix;
   }
   float r=128*brightness,g=r,b=r;
-  if(reflection || pass==CUBE_GLOSS) {
+  if(!s->nativeTint && s->style && s->style->color==LUNA_CUBE_COLOR_PSBBN) {
+    /* The fallback renderer also tints the refraction, not just reflections. */
+    const CubeVec tint=cubeStyleTint(s->style);
+    r*=tint.x;g*=tint.y;b*=tint.z;
+  } else if(reflection || pass==CUBE_GLOSS) {
     if(s->nativeTint) {
       r*=s->tint.x;g*=s->tint.y;b*=s->tint.z;
     }
@@ -383,7 +390,7 @@ static int cubeGlassOutline(const CubeGlass *s,CubeVec camera,CubePoint *inner,C
   }
   return count;
 }
-static void cubeGlowQuad(const CubePoint *p,const float uv[][2],float alpha) {
+static void cubeGlowQuad(const CubePoint *p,const float uv[][2],float alpha,CubeVec tint) {
   /* Four quarter-pixel samples soften raster stair steps without blurring the
    * glass or background. Glow is a screen-space overlay, so use affine UVs. */
   static const float jitter[4][2]={{-.25f,-.25f},{.25f,-.25f},{-.25f,.25f},{.25f,.25f}};
@@ -401,7 +408,7 @@ static void cubeGlowQuad(const CubePoint *p,const float uv[][2],float alpha) {
     for(int j=0;j<4;j++)shifted[j]=(CubePoint){
       p[j].x+jitter[sample][0]*640/gsGlobal->Width,
       p[j].y+(jitter[sample][1]+offsetY)*480/gsGlobal->Height,500};
-    cubeEmit(shifted,uv,4,cubeColor(128,128,128,alpha*.25f*weight),1);
+    cubeEmit(shifted,uv,4,cubeColor(128*tint.x,128*tint.y,128*tint.z,alpha*.25f*weight),1);
   }
 }
 static void cubeGlassHighlight(const CubeGlass *s,CubeVec camera) {
@@ -414,6 +421,8 @@ static void cubeGlassHighlight(const CubeGlass *s,CubeVec camera) {
   CubePoint inner[8],outer[8];int count=cubeGlassOutline(s,camera,inner,outer);
   if(!count)return;
   cubeBind(&cubeMaterial[3],1,0);cubeBlend(2);
+  CubeVec glowTint=(s->style&&s->style->color==LUNA_CUBE_COLOR_PSBBN)?
+      (CubeVec){.62f,.92f,1.30f}:(CubeVec){1,1,1};
   float glow=cubeGlassGlowWidth(s);
   CubePoint feather[8];
   for(int i=0;i<count;i++) {
@@ -430,10 +439,10 @@ static void cubeGlassHighlight(const CubeGlass *s,CubeVec camera) {
     CubePoint p[4]={inner[i],inner[next],outer[i],outer[next]};
     /* Texel centers keep the brightest part attached to the geometric edge. */
     float uv[4][2]={{.5f,.5f/64},{.5f,.5f/64},{.5f,63.5f/64},{.5f,63.5f/64}};
-    cubeGlowQuad(p,uv,alpha);
+    cubeGlowQuad(p,uv,alpha,glowTint);
     CubePoint rim[4]={feather[i],feather[next],inner[i],inner[next]};
     float rimUV[4][2]={{.5f,63.5f/64},{.5f,63.5f/64},{.5f,.5f/64},{.5f,.5f/64}};
-    cubeGlowQuad(rim,rimUV,alpha);
+    cubeGlowQuad(rim,rimUV,alpha,glowTint);
   }
 }
 static void cubeGlassDraw(const CubeGlass *s,CubeVec camera) {
@@ -451,7 +460,7 @@ static void cubeGlassDraw(const CubeGlass *s,CubeVec camera) {
   cubeTarget(1);
   for(int f=0;f<6;f++)if(s->visible&(1U<<f)) {
     const float *n=cubeUnitMesh[f][0]+3;
-    CubeVec offset=cubeRotate((CubeVec){n[0]*80,n[1]*80,n[2]*80},&s->rotation);
+    CubeVec offset=cubeRotate((CubeVec){n[0]*2*s->side,n[1]*2*s->side,n[2]*2*s->side},&s->rotation);
     float intensity=cubeClamp(1-fabsf(s->face[f].normal.z*2));
     /* DefineShape(face+1) translates the entire unit mesh by 2*normal. */
     cubeGlassFaces(s,camera,CUBE_REFLECTION_BACK,offset,intensity);

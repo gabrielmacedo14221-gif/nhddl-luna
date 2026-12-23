@@ -8,22 +8,27 @@
 #include "ui/cube_menu.h"
 #include "ui/underground.h"
 #define CUBE_PI 3.14159265359f
-#define CUBE_PATH_COUNT 7
+#define CUBE_PATH_COUNT 8
+#define CUBE_LIST_PATTERN_COUNT 10
+#define CUBE_LIST_RING_COUNT 9
 #define CUBE_SCENE_CAPACITY (LUNA_MENU_VISIBLE_ROWS+1)
+/* Keep the utility menu's eight paths separate from the list's ten patterns. */
+typedef char CubeSceneCapacityMustHoldNativePaths[
+    (CUBE_SCENE_CAPACITY >= CUBE_LIST_RING_COUNT) ? 1 : -1];
 #define CUBE_LIST_TOP 167
 #define CUBE_LIST_BOTTOM 352
-#define CUBE_SIDE 56.0f
-#define CUBE_CAMERA_RATIO (CUBE_SIDE/40.0f)
+#define CUBE_SIDE 40.0f
 typedef struct { float x,y,z; } CubeVec;
 typedef struct {
-  float entry,exit,time,moveAge,rowFrom,row;
+  float entry,exit,moveAge,rowFrom,row;
   float scrollFrom,scroll,listTop,listStep,listLine;
-  float cubeTop,cubeStep,cubeSide,contentOffsetX;
+  float cubeSide,contentOffsetX;
+  float listBaseX,listBaseY,listBaseZ,listScale;
+  int listMode,crystalSeed;
   float light[CUBE_SCENE_CAPACITY],lightFrom[CUBE_SCENE_CAPACITY],lightTarget[CUBE_SCENE_CAPACITY];
   float lightAge[CUBE_SCENE_CAPACITY],lightDuration[CUBE_SCENE_CAPACITY];
-  float phase[CUBE_SCENE_CAPACITY],spinProgress[CUBE_SCENE_CAPACITY];
-  float motionRemainder,motionFps;
-  unsigned spinning;
+  /* PSBBN keeps drift and spin on independent clocks. */
+  float movePhase[CUBE_SCENE_CAPACITY],spinPhase[CUBE_SCENE_CAPACITY];
   CubeVec cameraTarget;
   uint32_t lastMs;
   int selected,closing,entering;
@@ -36,79 +41,149 @@ static float cubeClamp(float v) { return fmaxf(0,fminf(1,v)); }
 static float cubeSmooth(float t) {t=cubeClamp(t);return t*t*(3-2*t);}
 static float cubeSin(float degrees) { return sinf(degrees*CUBE_PI/180); }
 static CubeVec cubePosition(int i,float seconds) {
+  /* Keep the eight original PSBBN/ReNavi trajectories. Coordinates use the
+   * same 25-unit conversion as the native scene; no per-frame allocations. */
   float t=seconds*30,x=0,y=0,z=0;
-  /* Six independent PSBBN-derived paths, spaced for larger LUNA crystals. */
   switch(i) {
-    case 0:x=5.8f;y=3;z=-5.4f+1.5f*cubeSin(30+.1f*t);break;
-    case 1:x=4+cubeSin(135+.2f*t);y=5;z=6.5f+cubeSin(60+.2f*t);break;
-    case 2:x=3+cubeSin(-.1f*t);y=1.8f;z=2+cubeSin(90-.1f*t);break;
-    case 3:x=11+2*cubeSin(.1f*t-130);y=.3f;z=18+2*cubeSin(30-.08f*t);break;
-    case 4:x=4+cubeSin(.1f*t);y=-5.5f;z=13+3*cubeSin(.1f*t+90);break;
-    case 5:x=9+1.2f*cubeSin(.1f*t+180);y=-5.7f-.6f*cubeSin(-.1f*t-30);z=6+3*cubeSin(.1f*t+270);break;
-    case 6:x=3.5f+cubeSin(.08f*t);y=-2.2f+.5f*cubeSin(.1f*t);z=-3+cubeSin(.07f*t);break;
+    case 0:
+      x=5.5f;y=3.5f;z=-5.4f+1.5f*cubeSin(30.0f+0.1f*t);break;
+    case 1:
+      x=5.5f+cubeSin(135.0f+0.2f*t);y=5.0f;
+      z=6.5f+cubeSin(60.0f+0.2f*t);break;
+    case 2:
+      x=1.0f+cubeSin(-0.1f*t);y=3.0f;
+      z=2.0f+cubeSin(90.0f-0.1f*t);break;
+    case 3:
+      x=9.0f+2.0f*cubeSin(0.1f*t-130.0f);y=1.0f;
+      z=18.0f+2.0f*cubeSin(30.0f-0.08f*t);break;
+    case 4:
+      x=2.0f*cubeSin(0.1f*t)-1.0f;y=-5.5f;
+      z=13.0f+3.0f*cubeSin(90.0f+0.1f*t);break;
+    case 5:
+      x=11.0f+2.0f*cubeSin(180.0f+0.1f*t);
+      y=-7.0f-cubeSin(-30.0f-0.1f*t);
+      z=6.0f+3.0f*cubeSin(270.0f+0.1f*t);break;
+    case 6:
+      x=4.0f+cubeSin(0.1f*t);y=0.0f;
+      z=8.0f+14.0f*cubeSin(0.08f*t-50.0f);break;
+    case 7:
+      x=cubeSin(0.1f*t-30.0f);y=0.0f;
+      z=8.0f+10.0f*cubeSin(0.09f*t);break;
   }
-  return (CubeVec){-25*x,25*y,25*z};
+  return (CubeVec){-25.0f*x,25.0f*y,25.0f*z};
 }
 static CubeVec cubeRotation(int i,float seconds) {
   float t=seconds*30,x=0,y=0,z=0;
   switch(i) {
-    case 0:x=.05f*t;y=-.15f*t;z=.1f*t;break;
-    case 1:x=.05f*t;y=-.1f*t;z=45+.1f*t;break;
-    case 2:x=45-.1f*t;y=.15f*t;z=.1f*t;break;
-    case 3:x=.1f*t;y=45+.15f*t;z=-.05f*t;break;
-    case 4:x=30+.1f*t;y=-.05f*t;z=.1f*t;break;
-    case 5:x=.1f*t;y=.142f*t;z=.05f*t;break;
-    case 6:x=25+.08f*t;y=-.12f*t;z=.06f*t;break;
+    case 0:x=0.05f*t;y=-0.15f*t;z=0.1f*t;break;
+    case 1:x=0.05f*t;y=-0.1f*t;z=45.0f+0.1f*t;break;
+    case 2:x=45.0f-0.1f*t;y=0.15f*t;z=0.1f*t;break;
+    case 3:x=0.1f*t;y=45.0f+0.15f*t;z=-0.05f*t;break;
+    case 4:x=30.0f+0.1f*t;y=-0.05f*t;z=0.1f*t;break;
+    case 5:x=0.1f*t;y=0.142f*t;z=0.05f*t;break;
+    case 6:x=0.12f*t;y=0.15f*t;z=0.1f*t;break;
+    case 7:x=0.1f*t;y=45.0f+0.1f*t;z=45.0f+0.1f*t;break;
   }
-  return (CubeVec){x*CUBE_PI/180,y*CUBE_PI/180,z*CUBE_PI/180};
+  return (CubeVec){x*CUBE_PI/180.0f,y*CUBE_PI/180.0f,z*CUBE_PI/180.0f};
+}
+static float cubeListSine(float degrees) {
+  return sinf(0.017453289f*degrees);
+}
+static CubeVec cubeListRotation(int pattern,float phase) {
+  float x=0,y=0,z=0;
+  switch(pattern) {
+    case 0:x=.05f*phase;y=-.15f*phase;z=.1f*phase;break;
+    case 1:x=.05f*phase;y=-.1f*phase;z=45.0f+.1f*phase;break;
+    case 2:x=45.0f-.1f*phase;y=.15f*phase;z=.1f*phase;break;
+    case 3:x=.1f*phase;y=45.0f+.15f*phase;z=-.05f*phase;break;
+    case 4:x=30.0f+.1f*phase;y=-.05f*phase;z=.1f*phase;break;
+    case 5:x=.1f*phase;y=.14f*phase;z=.05f*phase;break;
+    case 6:x=.12f*phase;y=.15f*phase;z=.1f*phase;break;
+    case 7:x=.1f*phase;y=45.0f+.1f*phase;z=45.0f+.1f*phase;break;
+    case 8:x=45.0f-.1f*phase;y=.15f*phase;z=.1f*phase;break;
+    case 9:x=.1f*phase;y=45.0f+.15f*phase;z=-.05f*phase;break;
+  }
+  const float radians=.017453289f;
+  return (CubeVec){x*radians,y*radians,z*radians};
 }
 static float cubeListY(const CubeMenu *m,float row,float scroll) {
   return m->listTop+(row-scroll)*m->listStep;
 }
-static CubeVec cubeRowPosition(const CubeMenu *m,int row,float scroll) {
-  CubeVec p=cubePosition(row%CUBE_PATH_COUNT,m->phase[row%CUBE_SCENE_CAPACITY]);
-  if(m->listStep>0) {
+static void cubeSetListLayout(CubeMenu *m,int count) {
+  if(count>8)count=8;
+  if(count<=3) {
+    m->listBaseX=195.0f;m->listBaseY=5.0f;m->listBaseZ=230.0f;m->listScale=15.0f;
+  } else if(count==4) {
+    m->listBaseX=195.0f;m->listBaseY=-5.0f;m->listBaseZ=220.0f;m->listScale=18.0f;
+  } else if(count==5) {
+    m->listBaseX=195.0f;m->listBaseY=-15.0f;m->listBaseZ=205.0f;m->listScale=20.5f;
+  } else if(count==6) {
+    m->listBaseX=200.0f;m->listBaseY=-15.0f;m->listBaseZ=185.0f;m->listScale=22.5f;
+  } else if(count==7) {
+    m->listBaseX=202.5f;m->listBaseY=-15.0f;m->listBaseZ=170.0f;m->listScale=24.0f;
+  } else {
+    m->listBaseX=205.0f;m->listBaseY=-15.0f;m->listBaseZ=150.0f;m->listScale=25.0f;
+  }
+}
+/* List crystals use top_list.sma's own ten trajectories and nine-slot ring.
+ * Convert the native world point so its projected center tracks the matching
+ * text row, including the fractional row while a scroll is in progress. */
+static CubeVec cubeListPosition(const CubeMenu *m,int row) {
+  const int ring=row%CUBE_LIST_RING_COUNT;
+  const int pattern=(ring+m->crystalSeed)%CUBE_LIST_PATTERN_COUNT;
+  const float phase=m->movePhase[ring]*36.0f;
+  float dx=0,dz=0;
+  switch(pattern) {
+    case 0:dx=0.0f;dz=1.0f-1.5f*cubeListSine(30.0f+.1f*phase);break;
+    case 1:dx=1.2f;dz=4.0f+cubeListSine(60.0f+.2f*phase);break;
+    case 2:dx=2.0f;dz=-2.5f*cubeListSine(90.0f-.1f*phase)-5.0f;break;
+    case 3:dx=-1.8f;dz=4.5f-cubeListSine(30.0f-.08f*phase);break;
+    case 4:dx=2.5f;dz=3.5f-2.0f*cubeListSine(.1f*phase);break;
+    case 5:dx=0.0f;dz=1.5f-2.5f*cubeListSine(30.0f+.1f*phase);break;
+    case 6:dx=-2.5f;dz=3.0f*cubeListSine(60.0f+.2f*phase)-4.0f;break;
+    case 7:dx=1.5f;dz=1.5f+cubeListSine(90.0f-.1f*phase);break;
+    case 8:dx=-1.5f;dz=5.0f-1.5f*cubeListSine(30.0f-.08f*phase);break;
+    case 9:dx=5.5f;dz=-2.0f*cubeListSine(90.0f+.1f*phase)-2.0f;break;
+  }
+  const float x=m->listBaseX+dx*m->listScale;
+  const float nativeZ=m->listBaseZ+dz*m->listScale;
+  /* Match uiCubeGenreDraw's native scene conversion: camera Z=600,
+   * LUNA camera Z=-500, hence depth=600-nativeZ and local Z=100-nativeZ. */
+  const float depth=600.0f-nativeZ;
+  const float rowY=cubeListY(m,(float)row,m->scroll)+m->listLine*.5f;
+  CubeVec p={-x,(240.0f-rowY)*depth/500.0f+m->listBaseY,100.0f-nativeZ};
+  if(m->contentOffsetX!=0)p.x-=m->contentOffsetX*depth/500.0f;
+  return p;
+}
+static CubeVec cubeRowPosition(const CubeMenu *m,int row) {
+  if(m->listMode)return cubeListPosition(m,row);
+  const int path=row%CUBE_PATH_COUNT;
+  CubeVec p=cubePosition(path,m->movePhase[path]);
+  if(m->contentOffsetX!=0) {
     float depthScale=(500+p.z)/500;
-    float center=m->cubeTop+(row-scroll)*m->cubeStep+m->listLine*.5f;
     p.x-=m->contentOffsetX*depthScale;
-    p.y=(240-center)*depthScale;
   }
   return p;
 }
-/* top_list 0x883c/0xb708/0xb804: selection advances the existing motion
- * timer by 1000 times the change in native mode-6 progress. Evaluate its
- * stateful recurrence at the video cadence, retaining fractional ticks. */
-static void cubeMotionStep(CubeMenu *m,float milliseconds) {
-  float tick=1000/m->motionFps,seconds=1/m->motionFps;
-  float coefficient=1/((3*m->motionFps-5)*.333333f+2.2f);
-  m->motionRemainder+=milliseconds;
-  while(m->motionRemainder>=tick) {
-    m->motionRemainder-=tick;
-    for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
-      float boost=0;
-      if(m->spinning&(1U<<i)) {
-        float previous=m->spinProgress[i];
-        /* Native 3000 ms exponent startup clamps its ramp factor to one. */
-        m->spinProgress[i]+=(1-previous)*coefficient;
-        boost=(m->spinProgress[i]-previous)*1000;
-        if(boost<.5f) {m->spinning&=~(1U<<i);boost=0;}
-      }
-      m->phase[i]+=seconds*(1+boost);
-    }
+/* The utility-menu source advances every crystal from one shared elapsed
+ * time. Keep the per-slot phases in sync; selection changes only its light. */
+static void cubeMotionStep(CubeMenu *m,float milliseconds,int moveEnabled) {
+  const float seconds=milliseconds*.001f;
+  for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
+    /* Native cubes keep spinning during the camera/selection transition;
+     * only their drift clock pauses while the camera is inside the menu. */
+    m->spinPhase[i]+=seconds;
+    if(moveEnabled)m->movePhase[i]+=seconds;
   }
 }
-static void cubeSpin(CubeMenu *m) {
-  if(lunaAnimationInstant(LUNA_ANIM_MENU_MOVE)) {m->spinning=0;return;}
-  int index=m->selected%CUBE_SCENE_CAPACITY;
-  m->spinProgress[index]=0;
-  m->spinning|=1U<<index;
-}
-static void cubeInit(CubeMenu *m,uint32_t now,int selected,float fps) {
+static void cubeInit(CubeMenu *m,uint32_t now,int selected,int listMode) {
   memset(m,0,sizeof(*m));m->lastMs=now;m->selected=selected;
-  m->motionFps=fps;
+  m->listMode=listMode;m->crystalSeed=(int)((now/1000U)%CUBE_LIST_PATTERN_COUNT);
   m->row=m->rowFrom=selected;m->moveAge=1000;
-  for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {m->lightTarget[i]=i==selected%CUBE_SCENE_CAPACITY;m->lightDuration[i]=150;}
-  cubeSpin(m);
+  const int ring=selected%(listMode?CUBE_LIST_RING_COUNT:CUBE_PATH_COUNT);
+  for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
+    m->lightTarget[i]=i==ring;m->lightDuration[i]=150;
+  }
 }
 int uiMenuFirstRow(int first,int visible,int selected,int count) {
   if(count<=visible)return 0;
@@ -123,9 +198,9 @@ static void cubeSelect(CubeMenu *m,int selected,int count) {
   m->selected=selected;
   m->rowFrom=m->row;m->moveAge=0;
   m->scrollFrom=m->scroll;
-  cubeSpin(m);
+  const int selectedRing=selected%(m->listMode?CUBE_LIST_RING_COUNT:CUBE_PATH_COUNT);
   for(int i=0;i<CUBE_SCENE_CAPACITY;i++) {
-    m->lightFrom[i]=m->light[i];m->lightTarget[i]=i==selected%CUBE_SCENE_CAPACITY;
+    m->lightFrom[i]=m->light[i];m->lightTarget[i]=i==selectedRing;
     m->lightAge[i]=0;m->lightDuration[i]=m->lightTarget[i]?150:200;
   }
 }
@@ -141,21 +216,20 @@ static void cubeScrollMove(CubeMenu *m,int count,int offset) {
 }
 static void cubeClose(CubeMenu *m,int entering) {
   m->closing=1;m->entering=entering;m->exit=0;
-  CubeVec p=cubeRowPosition(m,m->selected,m->firstRow);
+  CubeVec p=cubeRowPosition(m,m->selected);
   /* camera.bnx: lateral offset 96, vertical -4, near destination z+260.
    * Camera/root handedness is expressed in our projection coordinates. */
-  m->cameraTarget=(CubeVec){-p.x-96*CUBE_CAMERA_RATIO,p.y-4*CUBE_CAMERA_RATIO,
-      500+p.z-260*CUBE_CAMERA_RATIO};
+  const float cameraRatio=m->cubeSide/40.0f;
+  m->cameraTarget=(CubeVec){-p.x-96*cameraRatio,p.y-4*cameraRatio,
+      500+p.z-260*cameraRatio};
 }
 static void cubeStep(CubeMenu *m,uint32_t now) {
   uint32_t dt=now-m->lastMs;m->lastMs=now;
   if(dt>250)return;
   m->entry=fminf(500,m->entry+lunaAnimationStep(LUNA_ANIM_MENU_ENTRY,dt,500));
   if(m->closing)m->exit+=lunaAnimationStep(m->entering?LUNA_ANIM_MENU_ENTRY:LUNA_ANIM_MENU_EXIT,dt,m->entering?1440:500);
-  else if(!m->submenuOpen) {
-    m->time+=dt*.001f;
-    if(lunaAnimationEffects()>0)cubeMotionStep(m,dt);
-  }
+  if(lunaAnimationEffects()>0)
+    cubeMotionStep(m,dt,!m->submenuOpen&&!m->closing);
   if(m->submenuDirection) {
     m->submenuAge=fmaxf(0,fminf(CUBE_SUBMENU_MS,
         m->submenuAge+lunaAnimationStep(m->submenuDirection>0?LUNA_ANIM_MENU_ENTRY:LUNA_ANIM_MENU_EXIT,dt,CUBE_SUBMENU_MS)*m->submenuDirection));
@@ -180,6 +254,7 @@ static void cubeStep(CubeMenu *m,uint32_t now) {
 #include <libpad.h>
 #include <dmaKit.h>
 #include <unistd.h>
+static uint64_t cubeLabelColor(void) { return GS_SETREG_RGBA(0x37,0xB5,0xFF,0x80); }
 static int cubeBackdropOnly;
 static int cubePageSceneOnly;
 static LunaMenuCubes cubeMenuStyle;
@@ -340,20 +415,28 @@ int uiCubeHubLoop(int *selected,const char *status,const LunaCubeHub *hub) {
   uiCubePanelGlassClose();
   int initial=*selected;
   if(initial<0||initial>=hub->count)initial=0;
-  cubeInit(&menu,uiNowMs(),initial,gsGlobal->Mode==GS_MODE_PAL?50:60);
+  cubeInit(&menu,uiNowMs(),initial,hub->scrollable);
   menu.itemCount=uiMenuVisibleRows(hub->count);
   *selected=initial;
-  menu.cubeSide=hub->roomierLayout?63.0f:CUBE_SIDE;
+  /* Utility-menu crystals use native scale 40; list crystals use 25. */
+  menu.cubeSide=hub->scrollable?25.0f:CUBE_SIDE;
   menu.contentOffsetX=hub->roomierLayout?-7.0f:0;
   if(hub->scrollable) {
-    const int top=(int)cubeSY(CUBE_LIST_TOP);
     const float unitsPerPixel=480.0f/gsGlobal->Height;
-    menu.listTop=top*unitsPerPixel;
+    const float nativeRowHeight=.0583f*480.0f;
+    const int titlePresent=hub->title&&hub->title[0];
+    const int layoutCount=menu.itemCount<1?1:menu.itemCount;
+    /* top_list.sma/layout.inc: lists reserve 4 row intervals for 1..5
+     * options, then 5, 6 and 7 intervals for 6, 7 and 8 visible rows. */
+    const int intervals=layoutCount<=5?4:layoutCount>=8?7:layoutCount-1;
+    const float listHeight=.0875f+.0583f*intervals;
+    const float topFraction=titlePresent?
+        .0875f+(.5f-.5f*listHeight):(.5f-.5f*(listHeight-.0875f));
     menu.listLine=getFontLineHeight()*unitsPerPixel;
-    menu.listStep=cubeLabelStep(menu.itemCount,top)*unitsPerPixel;
-    // Share the scroll position while allowing separate crystal and label spacing.
-    menu.cubeTop=hub->roomierLayout?126.0f:menu.listTop;
-    menu.cubeStep=hub->roomierLayout?220.0f/(LUNA_MENU_VISIBLE_ROWS-1):menu.listStep;
+    menu.listTop=topFraction*480.0f;
+    menu.listStep=nativeRowHeight;
+    cubeSetListLayout(&menu,menu.itemCount);
+    // Preserve the native eight-row/one-transition-slot scroll ring.
     menu.firstRow=uiMenuFirstRow(0,menu.itemCount,initial,hub->count);
     menu.scroll=menu.scrollFrom=menu.firstRow;
   }

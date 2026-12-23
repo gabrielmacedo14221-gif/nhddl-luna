@@ -23,13 +23,15 @@ static u64 crystalColor(CubeVec tint,float amount,float glint) {
 static void crystalBuild(CubeCrystalFace *faces,const CubeGlass *s,CubeVec camera) {
   CubePoint center=cubeProject(s->position,camera);
   CubeVec tint=cubeStyleTint(s->style);
-  float focus=s->highlight;
+  float focus=cubeClamp(s->highlight);
   if(s->style->color==LUNA_CUBE_COLOR_ORIGINAL)
     tint=(CubeVec){1-focus,1+.5f*focus,1+focus};
-  else {
+  else if(s->style->color!=LUNA_CUBE_COLOR_PSBBN) {
     float light=1+.36f*focus;
     tint=(CubeVec){light*tint.x,light*tint.y,light*tint.z};
   }
+  /* PSBBN keeps one material color on every crystal; selection is expressed
+   * by the native-style silhouette/light pass, not by recoloring one cube. */
   for(int f=0;f<6;f++) {
     CubeCrystalFace *face=&faces[f];
     CubeVec n=s->face[f].normal;
@@ -71,7 +73,6 @@ static void crystalDepth(int test) {
 
 enum CrystalPass { CRYSTAL_REFRACT,CRYSTAL_EMBOSS,CRYSTAL_FLAT,CRYSTAL_MASK,CRYSTAL_REFLECT };
 static void crystalFaces(const CubeCrystalFace *faces,int front,enum CrystalPass pass,float shift) {
-  static const float tile[6][2]={{0,0},{.5f,0},{.5f,.5f},{0,.5f},{.25f,0},{0,.25f}};
   const CubeGlass *s=cubeRenderScene;
   int textured=pass!=CRYSTAL_FLAT && pass!=CRYSTAL_MASK;
   int emboss=pass==CRYSTAL_EMBOSS;
@@ -102,8 +103,11 @@ static void crystalFaces(const CubeCrystalFace *faces,int front,enum CrystalPass
         float u,t;
         if(emboss) {
           const float *uv=cubeUnitMesh[f][j]+6;
-          u=(uv[0]+tile[f][0]+shift)*q;
-          t=(uv[1]+tile[f][1]+shift)*q;
+          /* TEXCBUMP is one 64x64 BIOS map, not a six-face texture atlas.
+           * Reusing its full continuous UV domain avoids artificial seams
+           * where the old per-face offsets crossed the map. */
+          u=(uv[0]+shift)*q;
+          t=(uv[1]+shift)*q;
         } else if(pass==CRYSTAL_REFLECT) {
           u=v->ru;t=v->rv;
         } else {
@@ -154,26 +158,40 @@ static void crystalRender(const CubeGlass *s,CubeVec camera) {
   cubeTarget(1);cubeBlit(&cubeWork[0],0,0,1,1,1,2);
 }
 
-/* Each 256-wide background page holds four half-size CT32 tiles. Its
- * companion Z16 allocation fits one temporary tile and its local Z16.
- * Render all rows before compositing so overlapping cubes sample the
- * untouched background. Restore the full pages for the submenu pane. */
+/* The two reserved 256x256 (NTSC) / 256x128 (PAL) pages are tiled
+ * without allocating additional VRAM. Normal scenes use the original
+ * half-page 128x128 / 128x64 samples; a ninth transition crystal uses 64x64
+ * tiles so all nine crystals retain the same material renderer. */
 static int crystalDrawScene(CubeGlass *scene,const int *order,int count,CubeVec camera,
                             int focus,float pane) {
-  if(!crystalReady || !cubeWorkReady || count>8 ||
+  if(!crystalReady || !cubeWorkReady || count>CUBE_SCENE_CAPACITY ||
      !bindTextureSafe(gsGlobal,crystalBump) || !bindTextureSafe(gsGlobal,crystalReflection))
     return 0;
   GSTEXTURE saved[2]={cubeWork[0],cubeWork[1]};
   cubeScreen=(GSTEXTURE){.Width=gsGlobal->Width,.Height=gsGlobal->Height,
     .PSM=gsGlobal->PSM,.TBW=gsGlobal->Width/64,.Vram=gsGlobal->ScreenBuffer[gsGlobal->ActiveBuffer]};
+  const int compact=count>8;
   for(int i=0;i<2;i++) {
-    cubeWork[i].Width/=2;cubeWork[i].Height/=2;cubeWork[i].TBW/=2;
+    if(compact) {
+      cubeWork[i].Width=64;cubeWork[i].Height=64;cubeWork[i].TBW=1;
+    } else {
+      cubeWork[i].Width=saved[i].Width/2;
+      cubeWork[i].Height=saved[i].Height/2;
+      cubeWork[i].TBW=saved[i].TBW/2;
+    }
   }
-  u32 bytes=cubeWork[0].Width*cubeWork[0].Height*4;
+  const u32 bytes=(u32)cubeWork[0].Width*cubeWork[0].Height*4;
+  const u32 pageBytes=(u32)saved[0].Width*saved[0].Height*4;
+  const int tilesPerPage=bytes?pageBytes/bytes:0;
+  if(tilesPerPage<1 || count>tilesPerPage*2) {
+    memcpy(cubeWork,saved,sizeof(saved));
+    return 0;
+  }
   cubeWork[0].Vram=crystalScratch;
   for(int i=0;i<count;i++) {
     if(scene[i].fade<=0 || (i==focus && pane>=1))continue;
-    cubeWork[1].Vram=saved[i/4].Vram+(i%4)*bytes;
+    const int page=i/tilesPerPage,slot=i%tilesPerPage;
+    cubeWork[1].Vram=saved[page].Vram+(u32)slot*bytes;
     crystalRender(&scene[i],camera);
   }
   cubeTarget(-1);
@@ -181,7 +199,8 @@ static int crystalDrawScene(CubeGlass *scene,const int *order,int count,CubeVec 
     int i=k<count?order[k]:focus;
     if(i<0 || i>=count || (i==focus && (k<count || pane>=1)) || scene[i].fade<=0)continue;
     cubeRenderScene=&scene[i];
-    cubeWork[1].Vram=saved[i/4].Vram+(i%4)*bytes;
+    const int page=i/tilesPerPage,slot=i%tilesPerPage;
+    cubeWork[1].Vram=saved[page].Vram+(u32)slot*bytes;
     cubeBlit(&cubeWork[1],0,0,1,1,scene[i].fade,1);
     float highlight=scene[i].highlight;
     if(i==focus)scene[i].highlight*=1-pane;

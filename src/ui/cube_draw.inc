@@ -207,13 +207,13 @@ void uiCubeSubmenuPageDraw(const LunaCubePage *page,int selected,
   }
 }
 static int cubeLabelStep(int count,int top) {
-  int line=getFontLineHeight();
-  int step=line+line/3;
+  const int line=getFontLineHeight();
+  int step=(int)lroundf(gsGlobal->Height*.0583f);
   if(count>1) {
-    int fitStep=((int)cubeSY(CUBE_LIST_BOTTOM)-top-line)/(count-1);
+    const int fitStep=(CUBE_LIST_BOTTOM-top-line)/(count-1);
     if(fitStep<step)step=fitStep;
   }
-  return step;
+  return step<line?line:step;
 }
 static float cubeListVisibility(const CubeMenu *m,int row) {
   float slot=row-m->scroll;
@@ -236,8 +236,7 @@ static void cubeDrawScrollingRows(const CubeMenu *m,const LunaCubeHub *hub,
     float alpha=opacity*cubeListVisibility(m,row)*(selected?1:.65f);
     const char *label=hub->literalLabels?hub->labels[row]:lunaText(hub->labels[row]);
     int y=(int)roundf(cubeSY(cubeListY(m,row,m->scroll)));
-    uint64_t color=selected?GS_SETREG_RGBA(0xF0,0xFA,0xFF,0x80):HeaderTextColor;
-    uiCubeMenuTextDraw(left,y,right-12,6,cubeTextFade(color,alpha),label,0);
+    uiCubeMenuTextDraw(left,y,right-12,6,cubeTextFade(cubeLabelColor(),alpha),label,0);
   }
   gsKit_set_scissor(gsGlobal,GS_SETREG_SCISSOR(0,gsGlobal->Width-1,0,gsGlobal->Height-1));
   if(opacity>.01f)drawListScrollbar((int)cubeSX(36+m->contentOffsetX),top,bottom,hub->count,
@@ -275,13 +274,16 @@ static int cubeDraw(CubeMenu *m,const char *status,int confirming,const LunaCube
     pastRow=(int)ceilf(m->scroll)+m->itemCount;
     if(pastRow>hub->count)pastRow=hub->count;
   }
-  int sceneCount=pastRow-firstRow;
+  const int sceneCount=pastRow-firstRow;
+  int sceneRows[CUBE_SCENE_CAPACITY];
+  for(int i=0;i<sceneCount;i++)sceneRows[i]=firstRow+i;
   int portal=m->submenuOpen?m->selected-firstRow:-1;
   CubeGlass scene[CUBE_SCENE_CAPACITY];int order[CUBE_SCENE_CAPACITY];
   for(int i=0;i<sceneCount;i++) {
-    int row=firstRow+i;
+    int row=sceneRows[i];
     float fade=overall;
-    if(hub->scrollable&&i!=portal)fade*=cubeListVisibility(m,row);
+    if(hub->scrollable&&i<sceneCount&&i!=portal)
+      fade*=cubeListVisibility(m,row);
     if(m->submenuOpen&&row!=m->selected)fade*=1-cubeSmooth(submenuProgress);
     if(m->entering&&row!=m->selected)fade*=1-cubeClamp(m->exit/1000);
     cubeGlassBuild(&scene[i],row,m,camera,fade);order[i]=i;
@@ -346,9 +348,8 @@ static int cubeDraw(CubeMenu *m,const char *status,int confirming,const LunaCube
   for(int i=0;i<m->itemCount;i++) {
     float alpha=text*(i==m->selected?1:.65f);
     const char *label=hub->literalLabels?labels[i]:lunaText(labels[i]);
-    uint64_t color=i==m->selected?GS_SETREG_RGBA(0xF0,0xFA,0xFF,0x80):HeaderTextColor;
     uiCubeMenuTextDraw(listLeft,listTop+rowStep*i,rowRight-12,6,
-        cubeTextFade(color,alpha),label,0);
+        cubeTextFade(cubeLabelColor(),alpha),label,0);
   }
   }
   ButtonPrompt prompts[]={{ICON_CROSS,lunaText("Open")},

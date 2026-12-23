@@ -22,6 +22,13 @@ if(LUNA_PSXCORE_DEVELOPMENT)
 endif()
 set(LUNA_PSXCORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../psxcore" CACHE PATH
     "Path to the PSXCore source checkout")
+set(LUNA_NEUTRINO_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../neutrino" CACHE PATH
+    "Path to the pinned Neutrino source checkout (MMCE shared-card interface)")
+if(NOT EXISTS "${LUNA_NEUTRINO_SOURCE_DIR}/common/include/mmce_shared.h")
+  message(FATAL_ERROR
+    "Neutrino MMCE shared-card interface is missing. Fetch the matching "
+    "dnunezx/neutrino-luna source into ../neutrino or set LUNA_NEUTRINO_SOURCE_DIR.")
+endif()
 
 if(LUNA_ENABLE_PSXCORE)
   if(NOT EXISTS "${LUNA_PSXCORE_SOURCE_DIR}/CMakeLists.txt")
@@ -187,6 +194,7 @@ set_property(SOURCE ${LUNA_SIZE_SOURCES}
 target_include_directories(${EE_BIN}
     PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${LUNA_NEUTRINO_SOURCE_DIR}/common/include
 )
 
 # Custom linker script

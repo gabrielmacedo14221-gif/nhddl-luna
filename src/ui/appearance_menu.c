@@ -124,7 +124,7 @@ static int appearanceResetThemeIndex(const LunaAppearance *a) {
 }
 static const char *const colors[]={"Original","Cyan","Violet","Rose","Green","Gold","White"};
 static const char *const menuCubeColors[LUNA_CUBE_COLOR_COUNT]={
-  "Original","Cyan","Blue","Violet","Rose","Green","Gold"
+  "Original","Cyan","Blue","Violet","Rose","Green","Gold","PSBBN"
 };
 static const char *const menuCubeFinishes[LUNA_CUBE_FINISH_COUNT]={"Clear","Frosted"};
 static const char *const menuCubeGlows[LUNA_CUBE_GLOW_COUNT]={"Original","Soft","Off"};

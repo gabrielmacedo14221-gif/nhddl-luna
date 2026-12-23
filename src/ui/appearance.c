@@ -37,7 +37,7 @@ const char *const lunaThemeNames[LUNA_THEME_COUNT] = {
   [LUNA_THEME_MIDNIGHT]="Midnight",
 };
 static const char *const cubeColors[LUNA_CUBE_COLOR_COUNT] = {
-  "original", "cyan", "blue", "violet", "rose", "green", "gold"
+  "original", "cyan", "blue", "violet", "rose", "green", "gold", "psbbn"
 };
 static const char *const cubeFinishes[LUNA_CUBE_FINISH_COUNT] = {"clear", "frosted"};
 static const char *const cubeGlows[LUNA_CUBE_GLOW_COUNT] = {"original", "soft", "off"};

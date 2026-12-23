@@ -1,87 +1,75 @@
-name: Build
+name: Build LUNA PS2 ELF
+
+concurrency:
+  group: renavi-visual-build-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   push:
+    branches:
+      - renavi-visual
   pull_request:
+    branches:
+      - renavi-visual
+  workflow_dispatch:
 
 jobs:
   build:
+    name: Compile and validate PS2 ELF
     runs-on: ubuntu-latest
     container: ghcr.io/ps2homebrew/ps2homebrew:main
     steps:
-    - name: Install cmake
-      run: |
-        apk add cmake
+      - name: Install build tools
+        run: |
+          apk add --no-cache cmake git
 
-    - uses: actions/checkout@v4
-      with:
-        submodules: recursive
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
 
-    - name: Fetch full clone
-      run: |
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        git fetch --prune --unshallow
+      - name: Fetch pinned Neutrino shared-card interface
+        shell: sh
+        run: |
+          mkdir -p ../neutrino
+          git -C ../neutrino init
+          git -C ../neutrino remote add origin https://github.com/dnunezx/neutrino-luna.git
+          git -C ../neutrino fetch --depth=1 origin 53e3ea6cebc2f570be9667b513029c9666c733de
+          git -C ../neutrino checkout --detach FETCH_HEAD
+          test -s ../neutrino/common/include/mmce_shared.h
+          echo "LUNA_NEUTRINO_SOURCE_DIR=$GITHUB_WORKSPACE/../neutrino" >> "$GITHUB_ENV"
 
-    - name: Compile project
-      id: make
-      run: |
-        cmake -B build
-        cmake --build build
+      - name: Verify PS2 toolchain
+        shell: sh
+        run: |
+          test -n "${PS2DEV}"
+          test -n "${PS2SDK}"
+          command -v mips64r5900el-ps2-elf-gcc
+          test -x "${PS2DEV}/bin/ps2-packer"
 
-    - name: Prepare artifacts
-      if: steps.make.outcome == 'success'
-      run: |
-        mv build/nhddl.elf nhddl.elf
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLUNA_ENABLE_PSXCORE=OFF \
+            -DLUNA_NEUTRINO_SOURCE_DIR="$LUNA_NEUTRINO_SOURCE_DIR"
 
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      if: steps.make.outcome == 'success'
-      with:
-        name: artifacts
-        path: |
-          nhddl.elf
-          README.md
-          examples/*.yaml
+      - name: Compile
+        run: cmake --build build --parallel 2 --verbose
 
-  release:
-    needs: [build]
-    runs-on: ubuntu-latest
-    permissions: write-all
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
-    steps:
-    - uses: actions/checkout@v4
+      - name: Validate generated ELFs
+        shell: sh
+        run: |
+          test -s build/luna_unc.elf
+          test -s build/luna.elf
+          file build/luna_unc.elf build/luna.elf
 
-    - name: Fetch full clone
-      run: |
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        git fetch --prune --unshallow
-
-    - name: Get git describe
-      run: |
-        echo "GIT_VERSION=$(git describe --always --dirty --tags --exclude nightly)" >> $GITHUB_ENV
-
-    - name: Download all artifacts
-      uses: actions/download-artifact@v4
-
-    - name: Prepare release archive
-      run: |
-        cd artifacts
-        zip -r ../nhddl-${{ env.GIT_VERSION }}.zip ./*
-
-    - uses: "marvinpinto/action-automatic-releases@latest"
-      if: github.ref == 'refs/heads/main'
-      with:
-        repo_token: "${{ secrets.GITHUB_TOKEN }}"
-        automatic_release_tag: "nightly"
-        prerelease: true
-        title: "Nightly build"
-        files: |
-          nhddl-${{ env.GIT_VERSION }}.zip
-
-    - uses: "marvinpinto/action-automatic-releases@latest"
-      if: startsWith(github.ref, 'refs/tags/v')
-      with:
-        repo_token: "${{ secrets.GITHUB_TOKEN }}"
-        draft: true
-        files: |
-          nhddl-${{ env.GIT_VERSION }}.zip
+      - name: Upload PS2 binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUNA-PS2-ELF
+          if-no-files-found: error
+          path: |
+            build/luna.elf
+            build/luna_unc.elf
