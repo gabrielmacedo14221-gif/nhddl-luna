@@ -6,11 +6,12 @@
 
 static LunaDisplayMode activeMode;
 static char displayPath[PATH_MAX + 1];
-static const char *const codes[] = {"auto", "ntsc", "pal", "480p"};
+static const char *const codes[] = {"auto", "ntsc", "pal", "480p", "720p"};
 static const char *const labels[] = {
     "Auto (console default)", "NTSC - Interlaced", "PAL - Interlaced",
-    "480p - Progressive"};
-static const VModeType modes[] = {VMODE_NONE, VMODE_NTSC, VMODE_PAL, VMODE_480P};
+    "480p - Progressive", "720p - Progressive (16:9)"};
+static const VModeType modes[] = {
+    VMODE_NONE, VMODE_NTSC, VMODE_PAL, VMODE_480P, VMODE_720P};
 
 LunaDisplayMode lunaDisplayMode(void) { return activeMode; }
 VModeType lunaDisplayVMode(LunaDisplayMode mode) {

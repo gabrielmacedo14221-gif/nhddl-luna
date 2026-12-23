@@ -408,6 +408,8 @@ VModeType parseVMode(const char *modeStr) {
     return VMODE_PAL;
   if (!strncmp(modeStr, "480p", 4))
     return VMODE_480P;
+  if (!strncmp(modeStr, "720p", 4))
+    return VMODE_720P;
   return VMODE_NONE;
 }
 

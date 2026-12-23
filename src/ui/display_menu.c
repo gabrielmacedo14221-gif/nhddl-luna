@@ -30,9 +30,11 @@ static const char *displayValue(void *context, int row) {
 }
 static const char *displayDescription(void *context, int row) {
   (void)context;
-  return row == LUNA_DISPLAY_480P ?
-      "Menu output only. Requires a 480p-compatible cable and TV or HDMI adapter." :
-      "Menu output only. Game video settings remain separate. Changes are tested before saving.";
+  if (row == LUNA_DISPLAY_480P)
+    return "Menu output only. Requires a 480p-compatible cable and TV or HDMI adapter.";
+  if (row == LUNA_DISPLAY_720P)
+    return "1280x720 progressive 16:9 output. Requires component video or a compatible HDMI adapter and a 720p TV.";
+  return "Menu output only. Game video settings remain separate. Changes are tested before saving.";
 }
 static void displayDraw(void *context, float opacity) {
   DisplayEditor *state = context;

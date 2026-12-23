@@ -266,6 +266,15 @@ void initVMode(GSGLOBAL *gsGlobal) {
     gsGlobal->Width = 640;
     gsGlobal->Height = 448;
     break;
+  case GS_MODE_DTV_720P:
+    gsGlobal->Mode = GS_MODE_DTV_720P;
+    gsGlobal->Interlace = GS_NONINTERLACED;
+    gsGlobal->Field = GS_FRAME;
+    // Render at 640x360 and let the GS magnify 2x to 1280x720.
+    // This keeps both framebuffers and the Z buffer within the 4 MiB GS VRAM.
+    gsGlobal->Width = 640;
+    gsGlobal->Height = 360;
+    break;
   default:
   }
 }

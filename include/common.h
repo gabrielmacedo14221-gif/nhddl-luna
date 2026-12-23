@@ -26,6 +26,7 @@ typedef enum {
   VMODE_NTSC = GS_MODE_NTSC,
   VMODE_PAL = GS_MODE_PAL,
   VMODE_480P = GS_MODE_DTV_480P,
+  VMODE_720P = GS_MODE_DTV_720P,
 } VModeType;
 
 // Launcher options
