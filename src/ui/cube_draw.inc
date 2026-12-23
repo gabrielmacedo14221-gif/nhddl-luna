@@ -207,13 +207,13 @@ void uiCubeSubmenuPageDraw(const LunaCubePage *page,int selected,
   }
 }
 static int cubeLabelStep(int count,int top) {
-  int line=getFontLineHeight();
-  int step=line+line/3;
+  const int line=getFontLineHeight();
+  int step=(int)lroundf(480.0f*.0583f);
   if(count>1) {
-    int fitStep=((int)cubeSY(CUBE_LIST_BOTTOM)-top-line)/(count-1);
+    const int fitStep=(CUBE_LIST_BOTTOM-top-line)/(count-1);
     if(fitStep<step)step=fitStep;
   }
-  return step;
+  return step<line?line:step;
 }
 static float cubeListVisibility(const CubeMenu *m,int row) {
   float slot=row-m->scroll;
