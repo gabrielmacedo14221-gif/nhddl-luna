@@ -197,7 +197,7 @@ static void cubeGlassBuild(CubeGlass *s,int row,const CubeMenu *m,CubeVec camera
   int index=row%CUBE_SCENE_CAPACITY;
   memset(s,0,sizeof(*s));s->position=cubeRowPosition(m,row,m->scroll);
   s->style=&cubeMenuStyle;
-  CubeVec angles=cubeRotation(row%CUBE_PATH_COUNT,m->phase[index]);
+  CubeVec angles=cubeRotation(row%CUBE_PATH_COUNT,m->spinPhase[index]);
   const float side=m->cubeSide;
   s->side=side;
   CubeVec size={side,side,side};
@@ -452,7 +452,7 @@ static void cubeGlassDraw(const CubeGlass *s,CubeVec camera) {
   cubeTarget(1);
   for(int f=0;f<6;f++)if(s->visible&(1U<<f)) {
     const float *n=cubeUnitMesh[f][0]+3;
-    CubeVec offset=cubeRotate((CubeVec){n[0]*80,n[1]*80,n[2]*80},&s->rotation);
+    CubeVec offset=cubeRotate((CubeVec){n[0]*2*s->side,n[1]*2*s->side,n[2]*2*s->side},&s->rotation);
     float intensity=cubeClamp(1-fabsf(s->face[f].normal.z*2));
     /* DefineShape(face+1) translates the entire unit mesh by 2*normal. */
     cubeGlassFaces(s,camera,CUBE_REFLECTION_BACK,offset,intensity);
