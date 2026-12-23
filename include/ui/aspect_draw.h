@@ -5,6 +5,36 @@
  * in the existing 640x480 layout; only horizontal artwork dimensions shrink
  * by 3/4 in 720p so square art remains square on a 16:9 output. */
 
+static inline void lunaAspectLine(GSGLOBAL *g,float x1,float y1,float x2,float y2,
+    int z,uint64_t color) {
+  float s=lunaDisplayAspectScale(),center=(x1+x2)*0.5f;
+  x1=center+(x1-center)*s; x2=center+(x2-center)*s;
+  gsKit_prim_line(g,x1,y1,x2,y2,z,color);
+}
+
+static inline void lunaAspectTriangle(GSGLOBAL *g,float x1,float y1,float x2,float y2,
+    float x3,float y3,int z,uint64_t color) {
+  float s=lunaDisplayAspectScale(),center=(x1+x2+x3)/3.0f;
+  x1=center+(x1-center)*s; x2=center+(x2-center)*s; x3=center+(x3-center)*s;
+  gsKit_prim_triangle(g,x1,y1,x2,y2,x3,y3,z,color);
+}
+
+static inline void lunaAspectTriangleGouraud(GSGLOBAL *g,float x1,float y1,
+    float x2,float y2,float x3,float y3,int z,uint64_t c1,uint64_t c2,uint64_t c3) {
+  float s=lunaDisplayAspectScale(),center=(x1+x2+x3)/3.0f;
+  x1=center+(x1-center)*s; x2=center+(x2-center)*s; x3=center+(x3-center)*s;
+  gsKit_prim_triangle_gouraud(g,x1,y1,x2,y2,x3,y3,z,c1,c2,c3);
+}
+
+static inline void lunaAspectQuadGouraud(GSGLOBAL *g,float x1,float y1,
+    float x2,float y2,float x3,float y3,float x4,float y4,int z,
+    uint64_t c1,uint64_t c2,uint64_t c3,uint64_t c4) {
+  float s=lunaDisplayAspectScale(),center=(x1+x2+x3+x4)*0.25f;
+  x1=center+(x1-center)*s; x2=center+(x2-center)*s;
+  x3=center+(x3-center)*s; x4=center+(x4-center)*s;
+  gsKit_prim_quad_gouraud(g,x1,y1,x2,y2,x3,y3,x4,y4,z,c1,c2,c3,c4);
+}
+
 static inline void lunaAspectSpriteTexture(GSGLOBAL *g, GSTEXTURE *t,
     float x1, float y1, float u1, float v1, float x2, float y2,
     float u2, float v2, int z, uint64_t color) {
@@ -42,9 +72,17 @@ static inline void lunaAspectQuadGouraudTexture(GSGLOBAL *g, GSTEXTURE *t,
       x3,y3,u3,v3,x4,y4,u4,v4,z,c1,c2,c3,c4);
 }
 
+#undef gsKit_prim_line
+#undef gsKit_prim_triangle
+#undef gsKit_prim_triangle_gouraud
+#undef gsKit_prim_quad_gouraud
 #undef gsKit_prim_sprite_texture
 #undef gsKit_prim_quad_texture
 #undef gsKit_prim_quad_goraud_texture
+#define gsKit_prim_line lunaAspectLine
+#define gsKit_prim_triangle lunaAspectTriangle
+#define gsKit_prim_triangle_gouraud lunaAspectTriangleGouraud
+#define gsKit_prim_quad_gouraud lunaAspectQuadGouraud
 #define gsKit_prim_sprite_texture lunaAspectSpriteTexture
 #define gsKit_prim_quad_texture lunaAspectQuadTexture
 #define gsKit_prim_quad_goraud_texture lunaAspectQuadGouraudTexture
