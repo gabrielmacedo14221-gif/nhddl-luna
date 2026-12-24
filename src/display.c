@@ -15,8 +15,9 @@ static const VModeType modes[] = {
 
 LunaDisplayMode lunaDisplayMode(void) { return activeMode; }
 
-/* OPL-style anamorphic correction: keep artwork proportions in 720p.
- * The correction is tied to the selected output mode; no extra setting is saved. */
+/* 640x480-projected 3D scenes are vertically mapped to the 640x360 720p
+ * framebuffer. Correct their horizontal geometry to preserve proportions.
+ * The responsive 2D interface already uses the native 640x360 pixel space. */
 float lunaDisplayAspectScale(void) {
   return LAUNCHER_OPTIONS.vmode == VMODE_720P ? 0.75f : 1.0f;
 }
