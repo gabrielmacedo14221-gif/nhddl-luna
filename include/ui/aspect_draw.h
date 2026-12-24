@@ -1,6 +1,8 @@
 #ifndef LUNA_UI_ASPECT_DRAW_H
 #define LUNA_UI_ASPECT_DRAW_H
 
+#include <math.h>
+
 /*
  * The 720p framebuffer is 640x360, while most LUNA layouts are authored in
  * 640x480 coordinates. Map the complete 2D scene into a centered 4:3 safe
