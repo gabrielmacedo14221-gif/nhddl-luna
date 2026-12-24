@@ -783,7 +783,7 @@ static uint64_t glassTextColor(uint64_t color) {
 
 // Draws glyph at specified coordinates
 static void drawGlyph(const BMFontChar *glyph, float x, float y, int z, uint64_t color) {
-  // The shared primitive mapper transforms the complete glyph rectangle.
+  // Glyph metrics are expressed directly in the active framebuffer's pixels.
   float left = x + glyph->xoffset;
   gsKit_prim_sprite_texture(gsGlobal, fontPages[glyph->page],   // font page
                             left,                               // x1 (destination)
