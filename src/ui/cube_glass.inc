@@ -153,10 +153,9 @@ static void cubeEmit(const CubePoint *p,const float uv[][2],int count,u64 color,
     float x=p[i].x,y=p[i].y;
     if(cubeRenderTarget<0) {
       x=cubeSX(x);y=cubeSY(y);
-      /* Shrink each projected crystal around its own center, not the screen
-       * center: this compensates 16:9 pixel geometry without moving the orbit. */
-      float center=cubeSX(cubeRenderScene->left+cubeRenderScene->width*.5f);
-      x=center+(x-center)*lunaDisplayAspectScale();
+      /* Use the same global horizontal mapping as the 2D interface.
+       * This preserves each crystal's position relative to labels and panels. */
+      x=320+(x-320)*lunaDisplayAspectScale();
     } else {
       x=(x-cubeRenderScene->left)*cubeWork[cubeRenderTarget].Width/cubeRenderScene->width;
       y=(y-cubeRenderScene->top)*cubeWork[cubeRenderTarget].Height/cubeRenderScene->height;
