@@ -8,6 +8,7 @@
 #include "ui/wallpapers.h"
 #include "ui/underground.h"
 #include "ui/space_flight.h"
+#include "ui/psbbn_background.h"
 #include "ui/ps2_menu_scene.h"
 #include "options.h"
 #include <gsInline.h>
@@ -455,6 +456,19 @@ static int loadBiosConfigGeometry(void) {
 }
 
 int setLibraryBackground(LibraryBackground background) {
+  const LibraryBackground previousBackground = libraryBackground;
+  if (previousBackground == LIBRARY_BACKGROUND_PSBBN &&
+      background != LIBRARY_BACKGROUND_PSBBN)
+    psbbnBackgroundRelease();
+  if (background == LIBRARY_BACKGROUND_PSBBN) {
+    if (uiUndergroundIsBackground(previousBackground))
+      uiUndergroundReleaseBackground();
+    if (psbbnBackgroundPrepare()) {
+      libraryBackground = LIBRARY_BACKGROUND_STARS;
+      setAmbientOrbsBackgroundStyle(0);
+      return -1;
+    }
+  }
   if (uiUndergroundIsBackground(background) && uiUndergroundPrepareBackground(background))
     return -1;
   if (background == LIBRARY_BACKGROUND_RED_CLOUDS &&
@@ -1666,6 +1680,8 @@ static void drawLibraryBackground(uint32_t frameNowMs, int orbit) {
         gsGlobal->Width*25/100,gsGlobal->Height*35/100,frameNowMs,0);
   } else if (uiUndergroundIsBackground(libraryBackground))
     drawUndergroundWallpaper(frameNowMs);
+  else if (libraryBackground == LIBRARY_BACKGROUND_PSBBN)
+    psbbnBackgroundDraw(frameNowMs);
   else if (libraryBackground == LIBRARY_BACKGROUND_SPACE_FLIGHT)
     drawSpaceFlight(frameNowMs);
   else if (libraryBackground >= LIBRARY_BACKGROUND_AURORA &&
