@@ -1,0 +1,685 @@
+/*
+ * PSBBN original space background — native LUNA renderer.
+ *
+ * Reconstructed from the matching source in ReNavi/Open-BN:
+ *   src/bnx/common/bg.sma
+ * and verified against the user's uploaded bg.xml/bg.amx/TIM2 assets.
+ *
+ * The scene preserves the original three additive space planes, plane
+ * orientation, Rich/Poor layouts, alpha transitions, black startup cover and
+ * the native Cloud particle shell. The camera-follow messages (AJST/CRCT/
+ * LINK/RELS) are exposed only as a future integration point: LUNA does not
+ * share the original BN scene/camera graph.
+ */
+#include "ui/psbbn_background.h"
+#include "ui/graphics.h"
+
+#include <dmaKit.h>
+#include <malloc.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <zlib.h>
+
+extern const unsigned char psbbnSpace0Compressed[];
+extern const unsigned char psbbnSpace1Compressed[];
+extern const unsigned char psbbnSpace2Compressed[];
+extern const unsigned char psbbnCloud0000Compressed[];
+extern const unsigned int psbbnSpace0CompressedSize;
+extern const unsigned int psbbnSpace1CompressedSize;
+extern const unsigned int psbbnSpace2CompressedSize;
+extern const unsigned int psbbnCloud0000CompressedSize;
+
+enum {
+  PSBBN_TEX_LAYER0 = 0, /* space0: space_layer1.tm2 */
+  PSBBN_TEX_LAYER1 = 1, /* space1: space_layer3.tm2 */
+  PSBBN_TEX_FAR    = 2  /* space2: space1024.tm2 */
+};
+
+enum {
+  PSBBN_LAYOUT_RICH1 = 1,
+  PSBBN_LAYOUT_RICH2 = 2,
+  PSBBN_LAYOUT_POOR1 = 3,
+  PSBBN_LAYOUT_POOR2 = 4
+};
+
+enum {
+  PSBBN_PARTICLE_COUNT = 50,
+  PSBBN_DPARTICLE_COUNT = 25
+};
+
+typedef struct {
+  GSTEXTURE gs;
+  GSGLOBAL *boundContext;
+  int ready;
+  int failed;
+  int bound;
+} PsbbnTexture;
+
+typedef struct {
+  GSTEST test;
+  uint64_t blend;
+  int alphaEnable;
+  int pabe;
+} PsbbnDrawState;
+
+typedef struct {
+  float x, y, z;
+  float vx, vy, vz;
+  uint8_t r, g, b;
+} PsbbnParticle;
+
+typedef struct {
+  float from, to, value;
+  uint32_t started, duration;
+  int active;
+} PsbbnAlpha;
+
+static PsbbnTexture textures[3];
+static PsbbnTexture cloudTexture;
+static PsbbnParticle particles[PSBBN_PARTICLE_COUNT];
+static PsbbnParticle dparticles[PSBBN_DPARTICLE_COUNT];
+static PsbbnAlpha layerAlpha[3];
+static uint32_t clockPrevious;
+static uint32_t clockElapsed;
+static uint32_t coverStarted;
+static uint32_t coverDuration = 2000U;
+static int clockInitialized;
+static int coverActive;
+static int particlesInitialized;
+static int currentLayout = PSBBN_LAYOUT_RICH1;
+static int transitionLayout;
+static int transitionState; /* 0 idle, 1 fading old layout out */
+static uint32_t transitionFadeIn;
+static uint32_t randomState = 0x4253424eU;
+
+/* Avoid unaligned reads from the packed TIM2 data. */
+static uint16_t readLE16(const unsigned char *p) {
+  return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+static uint32_t readLE32(const unsigned char *p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+         ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static uint64_t readLE64(const unsigned char *p) {
+  return (uint64_t)readLE32(p) | ((uint64_t)readLE32(p + 4) << 32);
+}
+static uint32_t align128(uint32_t value) {
+  return (value + 127U) & ~127U;
+}
+static float clamp01(float value) {
+  if (value < 0.0f) return 0.0f;
+  if (value > 1.0f) return 1.0f;
+  return value;
+}
+static uint32_t psbbnRandom(void) {
+  randomState = randomState * 1664525U + 1013904223U;
+  return randomState;
+}
+static float psbbnRandomUnit(void) {
+  return (float)(psbbnRandom() >> 16) / 65536.0f;
+}
+
+static void psbbnFinishQueuedDraws(void) {
+  if (!gsGlobal) return;
+  gsKit_queue_exec(gsGlobal);
+  gsKit_finish();
+  dmaKit_wait_fast();
+}
+
+static void psbbnReleaseTexture(PsbbnTexture *entry) {
+  if (!entry) return;
+  if (entry->gs.Mem) {
+    if (gsGlobal) gsKit_TexManager_free(gsGlobal, &entry->gs);
+    free(entry->gs.Mem); /* image and CLUT share one aligned allocation */
+  }
+  memset(entry, 0, sizeof(*entry));
+}
+
+/*
+ * Decode the exact TIM2 v4 formats used by bg.xml:
+ * 1024x512 PSMT4/16 CLUT and 512x256 PSMT8/256 CLUT.
+ * No conversion to CT32 is performed; palette alpha and indexed texels stay
+ * in the original GS representation.
+ */
+static int psbbnLoadTim2(PsbbnTexture *entry,
+                         const unsigned char *compressed,
+                         unsigned int compressedSize,
+                         unsigned int expandedSize) {
+  unsigned char *file = NULL;
+  unsigned char *pixels = NULL;
+  uLongf fileSize = (uLongf)expandedSize;
+  uint32_t total, clutSize, imageSize, pixelBytes, paletteBytes;
+  uint32_t width, height, psm, cpsm, csm, expectedColors;
+  uint32_t allocation;
+  uint16_t pictureHeaderSize, colors;
+  int imageType, clutType;
+
+  if (!entry || !compressed || !compressedSize || expandedSize < 64U)
+    return -1;
+
+  file = (unsigned char *)memalign(128, expandedSize);
+  if (!file) return -1;
+  if (uncompress(file, &fileSize, compressed, compressedSize) != Z_OK ||
+      fileSize != expandedSize) {
+    free(file);
+    return -1;
+  }
+
+  if (memcmp(file, "TIM2", 4) != 0 || file[4] != 4 ||
+      readLE16(file + 6) != 1) {
+    free(file);
+    return -1;
+  }
+
+  total = readLE32(file + 16);
+  clutSize = readLE32(file + 20);
+  imageSize = readLE32(file + 24);
+  pictureHeaderSize = readLE16(file + 28);
+  colors = readLE16(file + 30);
+  clutType = file[34];
+  imageType = file[35];
+  width = readLE16(file + 36);
+  height = readLE16(file + 38);
+
+  if (pictureHeaderSize != 48 || total < pictureHeaderSize ||
+      total > expandedSize - 16U ||
+      imageSize > total - pictureHeaderSize ||
+      clutSize > total - pictureHeaderSize - imageSize ||
+      !width || !height || width > 1024U || height > 1024U) {
+    free(file);
+    return -1;
+  }
+
+  const uint64_t tex0 = readLE64(file + 40);
+  psm = (uint32_t)((tex0 >> 20) & 63U);
+  cpsm = (uint32_t)((tex0 >> 51) & 15U);
+  csm = (uint32_t)((tex0 >> 55) & 1U);
+
+  if (psm == GS_PSM_T4 && imageType == 4 && colors == 16U) {
+    pixelBytes = (width * height + 1U) / 2U;
+    expectedColors = 16U;
+  } else if (psm == GS_PSM_T8 && imageType == 5 && colors == 256U) {
+    pixelBytes = width * height;
+    expectedColors = 256U;
+  } else {
+    free(file);
+    return -1;
+  }
+
+  if (cpsm != GS_PSM_CT32 || csm != 0 || clutType != 3 ||
+      imageSize < pixelBytes) {
+    free(file);
+    return -1;
+  }
+
+  paletteBytes = expectedColors * 4U;
+  if (clutSize < paletteBytes) {
+    free(file);
+    return -1;
+  }
+
+  allocation = align128(pixelBytes + paletteBytes);
+  pixels = (unsigned char *)memalign(128, allocation);
+  if (!pixels) {
+    free(file);
+    return -1;
+  }
+  memset(pixels, 0, allocation);
+  memcpy(pixels, file + 16U + pictureHeaderSize, pixelBytes);
+  memcpy(pixels + pixelBytes,
+         file + 16U + pictureHeaderSize + imageSize, paletteBytes);
+
+  memset(&entry->gs, 0, sizeof(entry->gs));
+  entry->gs.Width = width;
+  entry->gs.Height = height;
+  entry->gs.PSM = (u8)psm;
+  entry->gs.ClutPSM = GS_PSM_CT32;
+  entry->gs.TBW = 0;
+  entry->gs.Mem = (u32 *)pixels;
+  entry->gs.Clut = (u32 *)(pixels + pixelBytes);
+  entry->gs.Filter = GS_FILTER_LINEAR;
+  entry->gs.ClutStorageMode = GS_CLUT_STORAGE_CSM1;
+  entry->gs.Delayed = GS_SETTING_ON;
+  entry->ready = 1;
+
+  free(file);
+  return 0;
+}
+
+/* The original cloud pattern is one 256x256 CT32 texture (RGBA bytes). */
+static int psbbnLoadCloudPattern(void) {
+  unsigned char *pixels;
+  uLongf size = 256U * 256U * 4U;
+  if (cloudTexture.ready) return 0;
+  if (cloudTexture.failed) return -1;
+
+  pixels = (unsigned char *)memalign(128, (uint32_t)size);
+  if (!pixels) return -1;
+  if (uncompress(pixels, &size, psbbnCloud0000Compressed,
+                 psbbnCloud0000CompressedSize) != Z_OK ||
+      size != 256U * 256U * 4U) {
+    free(pixels);
+    cloudTexture.failed = 1;
+    return -1;
+  }
+
+  memset(&cloudTexture.gs, 0, sizeof(cloudTexture.gs));
+  cloudTexture.gs.Width = 256;
+  cloudTexture.gs.Height = 256;
+  cloudTexture.gs.PSM = GS_PSM_CT32;
+  cloudTexture.gs.TBW = 4;
+  cloudTexture.gs.Mem = (u32 *)pixels;
+  cloudTexture.gs.Filter = GS_FILTER_LINEAR;
+  cloudTexture.gs.Delayed = GS_SETTING_ON;
+  cloudTexture.ready = 1;
+  return 0;
+}
+
+static int psbbnBind(PsbbnTexture *entry) {
+  if (!entry || !entry->ready || !entry->gs.Mem || !gsGlobal)
+    return 0;
+  if (entry->bound && entry->boundContext == gsGlobal)
+    return 1;
+
+  /* A library refresh may replace GSGLOBAL while keeping the decoded EE data. */
+  if (entry->boundContext != gsGlobal) {
+    entry->gs.Vram = 0;
+    entry->gs.VramClut = 0;
+    entry->bound = 0;
+  }
+  if (!bindTextureSafe(gsGlobal, &entry->gs)) {
+    psbbnReleaseTexture(entry);
+    entry->failed = 1;
+    return 0;
+  }
+  entry->bound = 1;
+  entry->boundContext = gsGlobal;
+  return 1;
+}
+
+static void psbbnSetAlpha(PsbbnAlpha *anim, float target, uint32_t duration) {
+  if (!anim) return;
+  anim->from = anim->value;
+  anim->to = clamp01(target);
+  anim->started = clockElapsed;
+  anim->duration = duration;
+  anim->active = duration != 0U;
+  if (!anim->active) anim->value = anim->to;
+}
+
+static void psbbnUpdateAlpha(PsbbnAlpha *anim) {
+  if (!anim || !anim->active) return;
+  const uint32_t elapsed = clockElapsed - anim->started;
+  if (elapsed >= anim->duration) {
+    anim->value = anim->to;
+    anim->active = 0;
+    return;
+  }
+  const float t = (float)elapsed / (float)anim->duration;
+  anim->value = anim->from + (anim->to - anim->from) * t;
+}
+
+static void psbbnSetLayoutTargets(int layout, uint32_t duration) {
+  currentLayout = layout;
+  if (layout == PSBBN_LAYOUT_POOR1 || layout == PSBBN_LAYOUT_POOR2) {
+    psbbnSetAlpha(&layerAlpha[0], 0.70f, duration);
+    psbbnSetAlpha(&layerAlpha[1], 1.00f, duration);
+    psbbnSetAlpha(&layerAlpha[2], 0.00f, duration);
+  } else {
+    psbbnSetAlpha(&layerAlpha[0], 0.80f, duration);
+    psbbnSetAlpha(&layerAlpha[1], 1.00f, duration);
+    psbbnSetAlpha(&layerAlpha[2], 0.50f, duration);
+  }
+}
+
+static void psbbnInitParticles(void) {
+  int i;
+  if (particlesInitialized) return;
+  randomState = 0x4253424eU;
+
+  for (i = 0; i < PSBBN_PARTICLE_COUNT; i++) {
+    PsbbnParticle *p = &particles[i];
+    p->x = psbbnRandomUnit() * 3.0f - 1.5f;
+    p->y = psbbnRandomUnit() - 0.5f;
+    p->z = psbbnRandomUnit() - 0.5f;
+    p->vx = psbbnRandomUnit() * 0.0002f - 0.0001f;
+    p->vy = psbbnRandomUnit() * 0.0002f - 0.0001f;
+    p->vz = 0.0f; /* bg.sma's cloud is a flat, billboarded layer */
+    p->r = (uint8_t)(128.0f * clamp01(0.3f + psbbnRandomUnit() * 0.2f - 0.1f));
+    p->g = (uint8_t)(128.0f * clamp01(0.5f + psbbnRandomUnit() * 0.2f - 0.1f));
+    p->b = 128;
+  }
+
+  for (i = 0; i < PSBBN_DPARTICLE_COUNT; i++) {
+    PsbbnParticle *p = &dparticles[i];
+    p->x = psbbnRandomUnit() * 3.0f - 1.5f;
+    p->y = psbbnRandomUnit() - 0.5f;
+    p->z = psbbnRandomUnit() - 0.5f;
+    p->vx = psbbnRandomUnit() * 0.0002f - 0.0001f;
+    p->vy = psbbnRandomUnit() * 0.0002f - 0.0001f;
+    p->vz = 0.0f;
+    p->r = p->g = p->b = 128;
+  }
+
+  particlesInitialized = 1;
+}
+
+/* Exact CLOUD_ALPHA_SHELL function from Open-BN's Cloud::CalcAlphaValue. */
+static int psbbnCloudShellAlpha(const PsbbnParticle *p) {
+  float r2 = p->x * p->x + p->y * p->y;
+  float r3 = r2 + p->z * p->z;
+  if (r3 > 0.25f) r3 = 0.25f;
+  if (r2 > 0.09f) r2 = 0.09f;
+  const float outer = 1.0f - r3 * 4.0f;
+  float inner = 1.0f - r2 * (100.0f / 9.0f);
+  if (inner < 0.0f) inner = 0.0f;
+  const float value = (outer - inner) * 510.0f;
+  if (value < 0.0f) return 0;
+  if (value > 255.0f) return 255;
+  return (int)value;
+}
+
+static void psbbnUpdateParticle(PsbbnParticle *p, float speed) {
+  p->x += p->vx * speed;
+  if (p->x < -1.5f) p->x += 3.0f;
+  else if (p->x > 1.5f) p->x -= 3.0f;
+
+  p->y += p->vy * speed;
+  if (p->y < -0.5f) p->y += 1.0f;
+  else if (p->y > 0.5f) p->y -= 1.0f;
+}
+
+static PsbbnDrawState psbbnBeginDraw(void) {
+  PsbbnDrawState saved = {*gsGlobal->Test, gsGlobal->PrimAlpha,
+                          gsGlobal->PrimAlphaEnable, gsGlobal->PABE};
+  gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+  /* Match the source script's ALPH=BLEND_ADD planes/cloud pass. */
+  gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 2, 0, 1, 0), 0);
+  gsGlobal->Test->ATST = 6;
+  gsGlobal->Test->AREF = 0;
+  gsGlobal->Test->AFAIL = 0;
+  gsKit_set_test(gsGlobal, GS_ATEST_ON);
+  return saved;
+}
+
+static void psbbnEndDraw(PsbbnDrawState saved) {
+  gsGlobal->PrimAlphaEnable = saved.alphaEnable;
+  gsKit_set_primalpha(gsGlobal, saved.blend, saved.pabe);
+  *gsGlobal->Test = saved.test;
+  gsKit_set_test(gsGlobal, saved.test.ATE ? GS_ATEST_ON : GS_ATEST_OFF);
+}
+
+/*
+ * A bg.sma plane is 1024x512 units with its actual position multiplied by
+ * scale. On the 640x480 source canvas this makes x/1024 and y/512 the
+ * normalized plane offsets. The screen-space renderer applies those
+ * normalized offsets without changing 480p's 4:3 mode.
+ */
+static void psbbnDrawPlane(PsbbnTexture *entry, float alpha,
+                           float sourceX, float sourceY, int rotate180) {
+  GSTEXTURE *texture;
+  const float screenW = (float)gsGlobal->Width;
+  const float screenH = (float)gsGlobal->Height;
+  float imageW, imageH, left, top;
+  float u1 = 0.0f, v1 = 0.0f, u2, v2;
+  const int opacity = (int)(128.0f * clamp01(alpha));
+
+  if (!entry || !entry->ready || alpha <= 0.0f ||
+      screenW <= 0.0f || screenH <= 0.0f || !psbbnBind(entry))
+    return;
+
+  texture = &entry->gs;
+  imageH = screenH;
+  imageW = ((float)texture->Width / (float)texture->Height) * imageH;
+
+  /*
+   * The original planes are 1024x512 and the screen is 640x480. Drawing
+   * at the source aspect ratio and letting the GS clip the overscan matches
+   * the 3D plane framing more closely than stretching the image to 4:3.
+   * On 16:9 output this naturally reveals more of the sides.
+   */
+  left = (screenW - imageW) * 0.5f +
+         sourceX * screenW / 1024.0f;
+  top = (screenH - imageH) * 0.5f -
+        sourceY * screenH / 512.0f;
+  u2 = (float)texture->Width;
+  v2 = (float)texture->Height;
+
+  gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 2, 0, 1, 0), 0);
+  if (rotate180) {
+    gsKit_prim_sprite_texture(gsGlobal, texture,
+        left, top, u2, v2,
+        left + imageW, top + imageH, u1, v1, 0,
+        GS_SETREG_RGBA(128, 128, 128, opacity));
+  } else {
+    gsKit_prim_sprite_texture(gsGlobal, texture,
+        left, top, u1, v1,
+        left + imageW, top + imageH, u2, v2, 0,
+        GS_SETREG_RGBA(128, 128, 128, opacity));
+  }
+}
+
+static void psbbnDrawCloudSprite(const PsbbnParticle *p, int alpha,
+                                  int secondary) {
+  const float screenW = (float)gsGlobal->Width;
+  const float screenH = (float)gsGlobal->Height;
+  /* Project the original 15,000-unit cloud scale at z=-20,000 through the
+     source 1024x512 plane framing. */
+  const float x = screenW * 0.5f +
+      p->x * (15000.0f / (1024.0f * 40.0f)) * screenW;
+  const float y = screenH * 0.5f -
+      p->y * (15000.0f / (512.0f * 40.0f)) * screenH;
+  const float halfW = (4500.0f / (1024.0f * 40.0f)) * screenW;
+  const float halfH = (3750.0f / (512.0f * 40.0f)) * screenH;
+  const int finalAlpha = secondary ? (alpha >> 2) : alpha;
+  const uint64_t tint = GS_SETREG_RGBA(
+      secondary ? 38 : p->r,
+      secondary ? 64 : p->g,
+      128,
+      (int)(finalAlpha * 0.7f));
+
+  gsKit_prim_sprite_texture(gsGlobal, &cloudTexture.gs,
+      x - halfW, y - halfH, 0.0f, 0.0f,
+      x + halfW, y + halfH, 256.0f, 256.0f, 0, tint);
+}
+
+static void psbbnDrawClouds(void) {
+  int i;
+  if (!cloudTexture.ready || !psbbnBind(&cloudTexture))
+    return;
+
+  /* First 50 sprites: source uses additive blending. */
+  gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 2, 0, 1, 0), 0);
+  for (i = 0; i < PSBBN_PARTICLE_COUNT; i++)
+    psbbnDrawCloudSprite(&particles[i], psbbnCloudShellAlpha(&particles[i]), 0);
+
+  /* Second 25 sprites: same pattern, quarter alpha, normal alpha blend. */
+  gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
+  for (i = 0; i < PSBBN_DPARTICLE_COUNT; i++)
+    psbbnDrawCloudSprite(&dparticles[i], psbbnCloudShellAlpha(&dparticles[i]), 1);
+
+  for (i = 0; i < PSBBN_PARTICLE_COUNT; i++)
+    psbbnUpdateParticle(&particles[i], 1.0f);
+  for (i = 0; i < PSBBN_DPARTICLE_COUNT; i++)
+    psbbnUpdateParticle(&dparticles[i], 2.0f);
+}
+
+static void psbbnDrawBlackCover(uint32_t nowMs) {
+  float opacity;
+  uint32_t elapsed;
+  if (!coverActive) return;
+  elapsed = nowMs - coverStarted;
+  if (elapsed >= coverDuration) {
+    coverActive = 0;
+    return;
+  }
+  opacity = 1.0f - (float)elapsed / (float)coverDuration;
+  gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
+  gsKit_prim_sprite(gsGlobal, 0.0f, 0.0f,
+      (float)gsGlobal->Width, (float)gsGlobal->Height, 1,
+      GS_SETREG_RGBA(0, 0, 0, (int)(128.0f * opacity)));
+}
+
+int psbbnBackgroundPrepare(void) {
+  if (!gsGlobal) return -1;
+
+  if (!textures[PSBBN_TEX_LAYER0].ready &&
+      !textures[PSBBN_TEX_LAYER0].failed) {
+    if (psbbnLoadTim2(&textures[PSBBN_TEX_LAYER0],
+                      psbbnSpace0Compressed, psbbnSpace0CompressedSize,
+                      262272U) != 0)
+      textures[PSBBN_TEX_LAYER0].failed = 1;
+  }
+
+  if (!textures[PSBBN_TEX_LAYER1].ready &&
+      !textures[PSBBN_TEX_LAYER1].failed) {
+    if (psbbnLoadTim2(&textures[PSBBN_TEX_LAYER1],
+                      psbbnSpace1Compressed, psbbnSpace1CompressedSize,
+                      132160U) != 0)
+      textures[PSBBN_TEX_LAYER1].failed = 1;
+  }
+
+  if (!textures[PSBBN_TEX_FAR].ready && !textures[PSBBN_TEX_FAR].failed) {
+    if (psbbnLoadTim2(&textures[PSBBN_TEX_FAR],
+                      psbbnSpace2Compressed, psbbnSpace2CompressedSize,
+                      262272U) != 0)
+      textures[PSBBN_TEX_FAR].failed = 1;
+  }
+
+  if (!cloudTexture.ready && !cloudTexture.failed)
+    (void)psbbnLoadCloudPattern();
+
+  /* Reserve the two principal planes first. The far plane and cloud are
+     optional and may be omitted when another LUNA screen occupies VRAM. */
+  (void)psbbnBind(&textures[PSBBN_TEX_LAYER0]);
+  (void)psbbnBind(&textures[PSBBN_TEX_LAYER1]);
+  (void)psbbnBind(&textures[PSBBN_TEX_FAR]);
+  (void)psbbnBind(&cloudTexture);
+
+  if (!textures[PSBBN_TEX_LAYER0].ready &&
+      !textures[PSBBN_TEX_LAYER1].ready)
+    return -1;
+  return 0;
+}
+
+void psbbnBackgroundStart(uint32_t durationMs) {
+  coverActive = 1;
+  coverDuration = durationMs ? durationMs : 2000U;
+  coverStarted = clockElapsed;
+}
+
+void psbbnBackgroundFade(float layer0Alpha, float layer1Alpha,
+                         uint32_t durationMs) {
+  psbbnSetAlpha(&layerAlpha[0], layer0Alpha, durationMs);
+  psbbnSetAlpha(&layerAlpha[1], layer1Alpha, durationMs);
+  psbbnSetAlpha(&layerAlpha[2], clamp01(layer0Alpha) * 0.5f, durationMs);
+}
+
+void psbbnBackgroundSetLayout(int rich, uint32_t fadeOutMs,
+                              uint32_t fadeInMs) {
+  int next;
+  if (rich) {
+    next = (currentLayout == PSBBN_LAYOUT_RICH1) ?
+        PSBBN_LAYOUT_RICH2 : PSBBN_LAYOUT_RICH1;
+  } else {
+    next = (currentLayout == PSBBN_LAYOUT_POOR1) ?
+        PSBBN_LAYOUT_POOR2 : PSBBN_LAYOUT_POOR1;
+  }
+
+  transitionLayout = next;
+  transitionFadeIn = fadeInMs ? fadeInMs : 1000U;
+  transitionState = 1;
+  psbbnSetAlpha(&layerAlpha[0], 0.0f, fadeOutMs);
+  psbbnSetAlpha(&layerAlpha[1], 0.0f, fadeOutMs);
+  psbbnSetAlpha(&layerAlpha[2], 0.0f, fadeOutMs);
+  if (fadeOutMs == 0U) {
+    psbbnSetLayoutTargets(transitionLayout, transitionFadeIn);
+    transitionState = 0;
+  }
+}
+
+void psbbnBackgroundSetCloudPattern(int patternIndex) {
+  /* Only pattern 0000 exists in the partition export uploaded for this task. */
+  if (patternIndex != 0) patternIndex = 0;
+  (void)patternIndex;
+}
+
+void psbbnBackgroundRelease(void) {
+  if (textures[0].gs.Mem || textures[1].gs.Mem ||
+      textures[2].gs.Mem || cloudTexture.gs.Mem)
+    psbbnFinishQueuedDraws();
+
+  psbbnReleaseTexture(&cloudTexture);
+  psbbnReleaseTexture(&textures[PSBBN_TEX_FAR]);
+  psbbnReleaseTexture(&textures[PSBBN_TEX_LAYER1]);
+  psbbnReleaseTexture(&textures[PSBBN_TEX_LAYER0]);
+
+  memset(layerAlpha, 0, sizeof(layerAlpha));
+  clockPrevious = clockElapsed = coverStarted = 0;
+  coverDuration = 2000U;
+  clockInitialized = coverActive = particlesInitialized = 0;
+  currentLayout = PSBBN_LAYOUT_RICH1;
+  transitionLayout = transitionState = 0;
+  transitionFadeIn = 0;
+}
+
+void psbbnBackgroundDraw(uint32_t nowMs) {
+  if (!gsGlobal || psbbnBackgroundPrepare() != 0)
+    return;
+
+  if (!clockInitialized) {
+    clockPrevious = nowMs;
+    clockInitialized = 1;
+    psbbnInitParticles();
+    /* The BN parent sends STRT to uncover the scene; LUNA starts that same
+       two-second reveal when this wallpaper is first selected. */
+    psbbnBackgroundStart(2000U);
+    psbbnSetLayoutTargets(PSBBN_LAYOUT_RICH1, 2500U);
+  }
+
+  {
+    const uint32_t delta = nowMs - clockPrevious;
+    clockPrevious = nowMs;
+    if (delta <= 250U) clockElapsed += delta;
+  }
+
+  psbbnUpdateAlpha(&layerAlpha[0]);
+  psbbnUpdateAlpha(&layerAlpha[1]);
+  psbbnUpdateAlpha(&layerAlpha[2]);
+
+  if (transitionState == 1 &&
+      !layerAlpha[0].active && !layerAlpha[1].active &&
+      !layerAlpha[2].active) {
+    psbbnSetLayoutTargets(transitionLayout, transitionFadeIn);
+    transitionState = 0;
+  }
+
+  {
+    PsbbnDrawState saved = psbbnBeginDraw();
+    psbbnDrawClouds();
+
+    if (currentLayout == PSBBN_LAYOUT_POOR1 ||
+        currentLayout == PSBBN_LAYOUT_POOR2) {
+      const float y0 = currentLayout == PSBBN_LAYOUT_POOR1 ? -32.0f : 32.0f;
+      const float y1 = -y0;
+      /* Both poor-layout planes use space_layer3.tm2 in the original script. */
+      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[0].value,
+                     -80.0f, y0, 1);
+      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[1].value,
+                     50.0f, y1, 0);
+    } else {
+      /* Rich modes: far (55x), layer0 (40x, Z-rotated 180°), layer1 (25x). */
+      psbbnDrawPlane(&textures[PSBBN_TEX_FAR], layerAlpha[2].value,
+                     0.0f, 0.0f, 0);
+      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER0], layerAlpha[0].value,
+                     0.0f, 1.0f, 1);
+      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[1].value,
+                     0.0f, 1.0f, 0);
+    }
+
+    psbbnDrawBlackCover(clockElapsed);
+    psbbnEndDraw(saved);
+  }
+}
