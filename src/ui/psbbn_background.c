@@ -280,23 +280,29 @@ static int psbbnLoadCloudPattern(void) {
 static int psbbnBind(PsbbnTexture *entry) {
   if (!entry || !entry->ready || !entry->gs.Mem || !gsGlobal)
     return 0;
-  if (entry->bound && entry->boundContext == gsGlobal)
-    return 1;
-
-  /* A library refresh may replace GSGLOBAL while keeping the decoded EE data. */
+  /*
+   * Always visit TexManager_bind(), even when this texture was bound before.
+   * The manager updates its usage count on every bind and can reallocate a
+   * texture whose VRAM block was reclaimed by another LUNA screen.
+   */
   if (entry->boundContext != gsGlobal) {
     entry->gs.Vram = 0;
     entry->gs.VramClut = 0;
     entry->bound = 0;
   }
   if (!bindTextureSafe(gsGlobal, &entry->gs)) {
-    psbbnReleaseTexture(entry);
-    entry->failed = 1;
+    /*
+     * VRAM pressure may be temporary. Keep the decoded EE copy and retry on
+     * the next frame instead of freeing it and permanently disabling the
+     * background.
+     */
+    entry->bound = 0;
     return 0;
   }
   entry->bound = 1;
   entry->boundContext = gsGlobal;
   return 1;
+}
 }
 
 static void psbbnSetAlpha(PsbbnAlpha *anim, float target, uint32_t duration) {
