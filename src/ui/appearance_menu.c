@@ -29,7 +29,7 @@ static const char *const categories[AP_CATEGORY_COUNT]={
 };
 _Static_assert(AP_CATEGORY_COUNT<=LUNA_MENU_VISIBLE_ROWS,"Appearance must fit in the cube hub");
 static const char *const backgrounds[]={"Stars & Cubes","Ambient Orbs","Red Clouds",
-  "System Configuration","Neo","Aurora","Ronin","Torch","Tempest","Space Flight","Underground","Static-X","Phantom"};
+  "System Configuration","Neo","Aurora","Ronin","Torch","Tempest","Space Flight","Underground","Static-X","Phantom","PSBBN Original"};
 typedef struct {
   LibraryBackground background;
   GlassColorPreset glass;
@@ -321,6 +321,7 @@ static const char *appearanceRowDescription(void *context,int row) {
       "Choose sparse, normal, or dense rain. Normal keeps the original column count.",
       "Choose Neo's rain color. Green keeps its original appearance."}[row];
     if(s->pending.background==LIBRARY_BACKGROUND_SPACE_FLIGHT)return "Changes save automatically.";
+    if(s->pending.background==LIBRARY_BACKGROUND_PSBBN)return "Original PSBBN space layers with animated blue cloud particles.";
     if(s->pending.background!=LIBRARY_BACKGROUND_ORBS)return "Choose Ambient Orbs, Neo, or Space Flight under Backgrounds.";
     if(row>=4)return "Choose LUNA formations. All off keeps playtime.";
     if(row>=2&&s->pending.orbsAppearance==ORBS_APPEARANCE_PS2_ORIGINAL)return "PS2 original appearance uses its original colors.";
