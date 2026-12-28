@@ -43,7 +43,7 @@ static const char *const cubeFinishes[LUNA_CUBE_FINISH_COUNT] = {"clear", "frost
 static const char *const cubeGlows[LUNA_CUBE_GLOW_COUNT] = {"original", "soft", "off"};
 static const char *const backgrounds[] = {
   "stars", "orbs", "red-clouds", "system-config", "neo",
-  "aurora", "ronin", "torch", "tempest", "space-flight", "underground", "static-x", "phantom"
+  "aurora", "ronin", "torch", "tempest", "space-flight", "underground", "static-x", "phantom", "psbbn-space"
 };
 static const char *const glasses[] = {"original", "white-gray", "black", "cyber", "underground", "static-x", "phantom"};
 static const char *const fonts[] = {"dejavu", "psbbn"};
