@@ -104,6 +104,8 @@ set(SOURCES
   src/ui/underground.c
   src/ui/underground_art.S
   src/ui/space_flight.c
+  src/ui/psbbn_background.c
+  src/ui/psbbn_background_art.S
     src/ui/pad.c
 
     # Devices
@@ -153,6 +155,11 @@ set_source_files_properties(src/ui/psnow_ring_art.S PROPERTIES
 set_source_files_properties(src/ui/underground_art.S PROPERTIES
     COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}/assets/underground"
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/underground/background.t8z;${CMAKE_CURRENT_SOURCE_DIR}/assets/underground/frame.t8z;${CMAKE_CURRENT_SOURCE_DIR}/assets/underground/logo.t8z"
+)
+
+set_source_files_properties(src/ui/psbbn_background_art.S PROPERTIES
+    COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn"
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space0.tm2z;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space1.tm2z;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space2.tm2z;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_cloud_pattern_0000.rawz"
 )
 if(LUNA_CAMERA_ANIMATIONS)
   target_sources(${EE_BIN} PRIVATE src/ui/luna_motion.c src/ui/camera_transitions.c)
