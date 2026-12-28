@@ -72,6 +72,14 @@ int bindTextureSafe(GSGLOBAL *gs, GSTEXTURE *texture) {
   if (size == 0 || size > capacity || clutSize > capacity - size) {
     return 0;
   }
-  gsKit_TexManager_bind(gs, texture);
+  /*
+   * TexManager_bind() returns zero both when a resident texture needs no
+   * transfer and when allocation fails. The VRAM address is the reliable
+   * success indicator: zero means the texture must not be drawn.
+   */
+  (void)gsKit_TexManager_bind(gs, texture);
+  if (texture->Vram == 0 ||
+      (texture->Clut != NULL && texture->VramClut == 0))
+    return 0;
   return 1;
 }
