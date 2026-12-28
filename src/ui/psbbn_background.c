@@ -303,7 +303,6 @@ static int psbbnBind(PsbbnTexture *entry) {
   entry->boundContext = gsGlobal;
   return 1;
 }
-}
 
 static void psbbnSetAlpha(PsbbnAlpha *anim, float target, uint32_t duration) {
   if (!anim) return;
