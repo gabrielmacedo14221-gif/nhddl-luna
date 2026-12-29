@@ -3,6 +3,17 @@
 
 #include <stdint.h>
 
+typedef enum {
+  PSBBN_LOOK_RENAVI,
+  PSBBN_LOOK_CLASSIC,
+  PSBBN_LOOK_NEXUS_ORIGINAL,
+  PSBBN_LOOK_NEXUS_NEBULA,
+  PSBBN_LOOK_NEXUS_ECLIPSE,
+  PSBBN_LOOK_COUNT
+} PsbbnBackgroundLook;
+
+int psbbnBackgroundSetLook(int look);
+
 /* Called by LUNA's shared library-background renderer. */
 int psbbnBackgroundPrepare(void);
 void psbbnBackgroundDraw(uint32_t nowMs);

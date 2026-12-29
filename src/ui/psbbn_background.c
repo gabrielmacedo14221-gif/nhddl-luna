@@ -29,11 +29,23 @@ extern const unsigned int psbbnSpace0CompressedSize;
 extern const unsigned int psbbnSpace1CompressedSize;
 extern const unsigned int psbbnSpace2CompressedSize;
 extern const unsigned int psbbnCloud0000CompressedSize;
+extern const unsigned char psbbnClassicLayer1[];
+extern const unsigned int psbbnClassicLayer1Size;
+extern const unsigned char psbbnNexusNebula0[];
+extern const unsigned int psbbnNexusNebula0Size;
+extern const unsigned char psbbnNexusNebula1[];
+extern const unsigned int psbbnNexusNebula1Size;
+extern const unsigned char psbbnNexusEclipse0[];
+extern const unsigned int psbbnNexusEclipse0Size;
+extern const unsigned char psbbnNexusEclipse1[];
+extern const unsigned int psbbnNexusEclipse1Size;
 
 enum {
-  PSBBN_TEX_LAYER0 = 0, /* space0: space_layer1.tm2 */
-  PSBBN_TEX_LAYER1 = 1, /* space1: space_layer3.tm2 */
-  PSBBN_TEX_FAR    = 2  /* space2: space1024.tm2 */
+  PSBBN_TEX_RENAVI_LAYER0=0, PSBBN_TEX_RENAVI_LAYER1=1,
+  PSBBN_TEX_RENAVI_FAR=2, PSBBN_TEX_CLASSIC_LAYER1=3,
+  PSBBN_TEX_NEBULA_LAYER0=4, PSBBN_TEX_NEBULA_LAYER1=5,
+  PSBBN_TEX_ECLIPSE_LAYER0=6, PSBBN_TEX_ECLIPSE_LAYER1=7,
+  PSBBN_TEX_COUNT=8
 };
 
 enum {
@@ -75,8 +87,9 @@ typedef struct {
   int active;
 } PsbbnAlpha;
 
-static PsbbnTexture textures[3];
+static PsbbnTexture textures[PSBBN_TEX_COUNT];
 static PsbbnTexture cloudTexture;
+static int activeLook=PSBBN_LOOK_RENAVI;
 static PsbbnParticle particles[PSBBN_PARTICLE_COUNT];
 static PsbbnParticle dparticles[PSBBN_DPARTICLE_COUNT];
 static PsbbnAlpha layerAlpha[3];
@@ -160,8 +173,10 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
 
   file = (unsigned char *)memalign(128, expandedSize);
   if (!file) return -1;
-  if (uncompress(file, &fileSize, compressed, compressedSize) != Z_OK ||
-      fileSize != expandedSize) {
+  if (compressedSize==expandedSize && memcmp(compressed,"TIM2",4)==0) {
+    memcpy(file,compressed,expandedSize);
+  } else if (uncompress(file,&fileSize,compressed,compressedSize)!=Z_OK ||
+             fileSize!=expandedSize) {
     free(file);
     return -1;
   }
@@ -521,6 +536,56 @@ static void psbbnDrawClouds(void) {
     psbbnUpdateParticle(&dparticles[i], 2.0f);
 }
 
+static int psbbnLookLayer0(int look) {
+  if (look==PSBBN_LOOK_NEXUS_NEBULA) return PSBBN_TEX_NEBULA_LAYER0;
+  if (look==PSBBN_LOOK_NEXUS_ECLIPSE) return PSBBN_TEX_ECLIPSE_LAYER0;
+  return PSBBN_TEX_RENAVI_LAYER0;
+}
+static int psbbnLookLayer1(int look) {
+  switch(look) {
+    case PSBBN_LOOK_CLASSIC:
+    case PSBBN_LOOK_NEXUS_ORIGINAL:return PSBBN_TEX_CLASSIC_LAYER1;
+    case PSBBN_LOOK_NEXUS_NEBULA:return PSBBN_TEX_NEBULA_LAYER1;
+    case PSBBN_LOOK_NEXUS_ECLIPSE:return PSBBN_TEX_ECLIPSE_LAYER1;
+    default:return PSBBN_TEX_RENAVI_LAYER1;
+  }
+}
+static int psbbnLookFarLayer(int look) {
+  return look==PSBBN_LOOK_RENAVI?PSBBN_TEX_RENAVI_FAR:-1;
+}
+static int psbbnLoadTexture(int index) {
+  const unsigned char *data=NULL;
+  unsigned int size=0,expandedSize=0;
+  if(index<0||index>=PSBBN_TEX_COUNT)return -1;
+  switch(index) {
+    case PSBBN_TEX_RENAVI_LAYER0:data=psbbnSpace0Compressed;size=psbbnSpace0CompressedSize;expandedSize=262272U;break;
+    case PSBBN_TEX_RENAVI_LAYER1:data=psbbnSpace1Compressed;size=psbbnSpace1CompressedSize;expandedSize=132160U;break;
+    case PSBBN_TEX_RENAVI_FAR:data=psbbnSpace2Compressed;size=psbbnSpace2CompressedSize;expandedSize=262272U;break;
+    case PSBBN_TEX_CLASSIC_LAYER1:data=psbbnClassicLayer1;size=psbbnClassicLayer1Size;expandedSize=262272U;break;
+    case PSBBN_TEX_NEBULA_LAYER0:data=psbbnNexusNebula0;size=psbbnNexusNebula0Size;expandedSize=132160U;break;
+    case PSBBN_TEX_NEBULA_LAYER1:data=psbbnNexusNebula1;size=psbbnNexusNebula1Size;expandedSize=132160U;break;
+    case PSBBN_TEX_ECLIPSE_LAYER0:data=psbbnNexusEclipse0;size=psbbnNexusEclipse0Size;expandedSize=132160U;break;
+    case PSBBN_TEX_ECLIPSE_LAYER1:data=psbbnNexusEclipse1;size=psbbnNexusEclipse1Size;expandedSize=132160U;break;
+    default:return -1;
+  }
+  if(!textures[index].ready&&!textures[index].failed&&
+     psbbnLoadTim2(&textures[index],data,size,expandedSize)!=0)
+    textures[index].failed=1;
+  return textures[index].ready?0:-1;
+}
+static int psbbnHasAllocatedTextures(void) {
+  for(int i=0;i<PSBBN_TEX_COUNT;i++)if(textures[i].gs.Mem)return 1;
+  return cloudTexture.gs.Mem!=NULL;
+}
+int psbbnBackgroundSetLook(int look) {
+  const int reload=psbbnHasAllocatedTextures();
+  if(look<PSBBN_LOOK_RENAVI||look>=PSBBN_LOOK_COUNT)return -1;
+  if(look==activeLook)return 0;
+  if(reload)psbbnBackgroundRelease();
+  activeLook=look;
+  return reload?psbbnBackgroundPrepare():0;
+}
+
 static void psbbnDrawBlackCover(uint32_t nowMs) {
   float opacity;
   uint32_t elapsed;
@@ -538,44 +603,17 @@ static void psbbnDrawBlackCover(uint32_t nowMs) {
 }
 
 int psbbnBackgroundPrepare(void) {
-  if (!gsGlobal) return -1;
-
-  if (!textures[PSBBN_TEX_LAYER0].ready &&
-      !textures[PSBBN_TEX_LAYER0].failed) {
-    if (psbbnLoadTim2(&textures[PSBBN_TEX_LAYER0],
-                      psbbnSpace0Compressed, psbbnSpace0CompressedSize,
-                      262272U) != 0)
-      textures[PSBBN_TEX_LAYER0].failed = 1;
-  }
-
-  if (!textures[PSBBN_TEX_LAYER1].ready &&
-      !textures[PSBBN_TEX_LAYER1].failed) {
-    if (psbbnLoadTim2(&textures[PSBBN_TEX_LAYER1],
-                      psbbnSpace1Compressed, psbbnSpace1CompressedSize,
-                      132160U) != 0)
-      textures[PSBBN_TEX_LAYER1].failed = 1;
-  }
-
-  if (!textures[PSBBN_TEX_FAR].ready && !textures[PSBBN_TEX_FAR].failed) {
-    if (psbbnLoadTim2(&textures[PSBBN_TEX_FAR],
-                      psbbnSpace2Compressed, psbbnSpace2CompressedSize,
-                      262272U) != 0)
-      textures[PSBBN_TEX_FAR].failed = 1;
-  }
-
-  if (!cloudTexture.ready && !cloudTexture.failed)
-    (void)psbbnLoadCloudPattern();
-
-  /* Reserve the two principal planes first. The far plane and cloud are
-     optional and may be omitted when another LUNA screen occupies VRAM. */
-  (void)psbbnBind(&textures[PSBBN_TEX_LAYER0]);
-  (void)psbbnBind(&textures[PSBBN_TEX_LAYER1]);
-  (void)psbbnBind(&textures[PSBBN_TEX_FAR]);
+  const int layer0=psbbnLookLayer0(activeLook);
+  const int layer1=psbbnLookLayer1(activeLook);
+  const int farLayer=psbbnLookFarLayer(activeLook);
+  if(!gsGlobal)return -1;
+  if(psbbnLoadTexture(layer0)||psbbnLoadTexture(layer1))return -1;
+  if(farLayer>=0)(void)psbbnLoadTexture(farLayer);
+  if(!cloudTexture.ready&&!cloudTexture.failed)(void)psbbnLoadCloudPattern();
+  (void)psbbnBind(&textures[layer0]);
+  (void)psbbnBind(&textures[layer1]);
+  if(farLayer>=0)(void)psbbnBind(&textures[farLayer]);
   (void)psbbnBind(&cloudTexture);
-
-  if (!textures[PSBBN_TEX_LAYER0].ready &&
-      !textures[PSBBN_TEX_LAYER1].ready)
-    return -1;
   return 0;
 }
 
@@ -621,14 +659,9 @@ void psbbnBackgroundSetCloudPattern(int patternIndex) {
 }
 
 void psbbnBackgroundRelease(void) {
-  if (textures[0].gs.Mem || textures[1].gs.Mem ||
-      textures[2].gs.Mem || cloudTexture.gs.Mem)
-    psbbnFinishQueuedDraws();
-
+  if(psbbnHasAllocatedTextures())psbbnFinishQueuedDraws();
   psbbnReleaseTexture(&cloudTexture);
-  psbbnReleaseTexture(&textures[PSBBN_TEX_FAR]);
-  psbbnReleaseTexture(&textures[PSBBN_TEX_LAYER1]);
-  psbbnReleaseTexture(&textures[PSBBN_TEX_LAYER0]);
+  for(int i=0;i<PSBBN_TEX_COUNT;i++)psbbnReleaseTexture(&textures[i]);
 
   memset(layerAlpha, 0, sizeof(layerAlpha));
   clockPrevious = clockElapsed = coverStarted = 0;
@@ -640,8 +673,10 @@ void psbbnBackgroundRelease(void) {
 }
 
 void psbbnBackgroundDraw(uint32_t nowMs) {
-  if (!gsGlobal || psbbnBackgroundPrepare() != 0)
-    return;
+  const int layer0=psbbnLookLayer0(activeLook);
+  const int layer1=psbbnLookLayer1(activeLook);
+  const int farLayer=psbbnLookFarLayer(activeLook);
+  if(!gsGlobal||psbbnBackgroundPrepare()!=0)return;
 
   if (!clockInitialized) {
     clockPrevious = nowMs;
@@ -651,8 +686,8 @@ void psbbnBackgroundDraw(uint32_t nowMs) {
        two-second reveal when this wallpaper is first selected. */
     psbbnBackgroundStart(2000U);
     psbbnSetLayoutTargets(PSBBN_LAYOUT_RICH1, 2500U);
-    /* The AMX creates the look-dependent space2 plane independently. */
-    psbbnSetAlpha(&layerAlpha[2], 0.50f, 2500U);
+    /* ReNavi's default look alone has the independent space2 far plane. */
+    psbbnSetAlpha(&layerAlpha[2],farLayer>=0?0.50f:0.0f,2500U);
   }
 
   {
@@ -675,13 +710,9 @@ void psbbnBackgroundDraw(uint32_t nowMs) {
     PsbbnDrawState saved = psbbnBeginDraw();
     psbbnDrawClouds();
 
-    /*
-     * space2 is a look-dependent third plane, separate from the Rich/Poor
-     * pair in bg.amx. LUNA selects this scene as a preset, so it enables the
-     * third plane while retaining its alpha across primary-layer transitions.
-     */
-    psbbnDrawPlane(&textures[PSBBN_TEX_FAR], layerAlpha[2].value,
-                   0.0f, 0.0f, 0);
+    /* Only ReNavi has the separate space2 far plane. */
+    if(farLayer>=0)
+      psbbnDrawPlane(&textures[farLayer],layerAlpha[2].value,0.0f,0.0f,0);
 
     if (currentLayout == PSBBN_LAYOUT_POOR1 ||
         currentLayout == PSBBN_LAYOUT_POOR2) {
@@ -689,17 +720,13 @@ void psbbnBackgroundDraw(uint32_t nowMs) {
       const float y0 = poor1 ? -32.0f : 32.0f;
       const float y1 = -y0;
       /* Both Poor variants use space1; the 180-degree flip alternates. */
-      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[0].value,
-                     -80.0f, y0, poor1);
-      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[1].value,
-                     50.0f, y1, !poor1);
+      psbbnDrawPlane(&textures[layer1],layerAlpha[0].value,-80.0f,y0,poor1);
+      psbbnDrawPlane(&textures[layer1],layerAlpha[1].value,50.0f,y1,!poor1);
     } else {
       const int rich1 = currentLayout == PSBBN_LAYOUT_RICH1;
       /* Rich1 flips space0; Rich2 flips space1. */
-      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER0], layerAlpha[0].value,
-                     0.0f, 1.0f, rich1);
-      psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[1].value,
-                     0.0f, 1.0f, !rich1);
+      psbbnDrawPlane(&textures[layer0],layerAlpha[0].value,0.0f,1.0f,rich1);
+      psbbnDrawPlane(&textures[layer1],layerAlpha[1].value,0.0f,1.0f,!rich1);
     }
 
     psbbnDrawBlackCover(clockElapsed);

@@ -3,6 +3,7 @@
 #include "ui/neo.h"
 #include "ui/ring_menu.h"
 #include "ui/view_state.h"
+#include "ui/psbbn_background.h"
 #include "devices/devices.h"
 #include "options.h"
 #include <errno.h>
@@ -12,7 +13,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#define APPEARANCE_VERSION 13U
+#define APPEARANCE_VERSION 14U
 #define RECORD_LIMIT 4096
 #define RECORD_WRITE_SIZE 2048
 static const char *const recordNames[] = {
@@ -45,6 +46,11 @@ static const char *const backgrounds[] = {
   "stars", "orbs", "red-clouds", "system-config", "neo",
   "aurora", "ronin", "torch", "tempest", "space-flight", "underground", "static-x", "phantom", "psbbn-space"
 };
+static const char *const psbbnLooks[] = {
+  "renavi", "classic", "nexus-original", "nexus-nebula", "nexus-eclipse"
+};
+_Static_assert(sizeof(psbbnLooks)/sizeof(*psbbnLooks)==PSBBN_LOOK_COUNT,
+               "Update PSBBN look storage names");
 static const char *const glasses[] = {"original", "white-gray", "black", "cyber", "underground", "static-x", "phantom"};
 static const char *const fonts[] = {"dejavu", "psbbn"};
 static const char *const switches[] = {"off", "on"};
@@ -138,6 +144,7 @@ static const AppearanceField fields[] = {
   FIELD(menuCubes.finish, cubeFinishes, 0),
   FIELD(menuCubes.glow, cubeGlows, 0),
   FIELD(themeBase, lunaThemeNames, 0),
+  FIELD(psbbnLook, psbbnLooks, 0),
 };
 #define FIELD_COUNT (sizeof(fields)/sizeof(*fields))
 _Static_assert(FIELD_COUNT<64,"Appearance field mask capacity");
@@ -295,7 +302,7 @@ static int readRecord(const char *path, AppearanceRecord *record) {
   // Appended fields retain their defaults, including the cover echo being Off.
   unsigned count=FIELD_COUNT-(version<9U?29:0)-(version<8U?1:0)-(version<7U?3:0)-(version<6U?1:0)-(version<5U?1:0)-(version==1U?3:version==2U?2:0);
   if(version<12U) count-=3;
-  if(version<13U) count--;
+  if(version<14U) count--;
   uint64_t required=(UINT64_C(1) << count)-1U;
   if(version>=9U && version<11U) {
     // Older Instant profiles can retain Off values alongside an adjusted
@@ -475,7 +482,12 @@ int saveAppearance(Target *target, const LunaAppearance *settings) {
 
 #define GETTER(type, name, field) \
   type name(Target *target) { LunaAppearance settings; loadAppearance(target, &settings); return (type)settings.field; }
-GETTER(LibraryBackground, loadLibraryBackground, background)
+LibraryBackground loadLibraryBackground(Target *target) {
+  LunaAppearance settings;
+  loadAppearance(target, &settings);
+  (void)psbbnBackgroundSetLook((int)settings.psbbnLook);
+  return (LibraryBackground)settings.background;
+}
 GETTER(GlassColorPreset, loadGlassColorPreset, glassColor)
 GETTER(UIFont, loadUIFont, font)
 GETTER(int, loadAmbientSoundEnabled, ambientSound)

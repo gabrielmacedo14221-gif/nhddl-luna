@@ -108,3 +108,36 @@ The change is isolated on `renavi-1.2.0-fidelity`; it does not modify `luna-BBN`
 The GitHub Actions build for this branch compiled `src/ui/psbbn_background.c` successfully (the log reached and completed `psbbn_background.c.obj`). The overall job then stopped in `src/devices/mmce.c` because the CI checkout did not contain the sibling dependency `../neutrino/common/include/mmce_shared.h`. The repository's `.gitmodules` declares only `iop/mmceman`, so this custom Neutrino header is not fetched by that workflow. The PSBBN renderer object itself therefore passed compilation, but no complete LUNA ELF artifact was produced by CI.
 
 No complete PS2 ELF build or real-hardware test is claimed by this document.
+
+
+## ReNavi / Classic / Nexus look selection
+
+The Appearance screen stores a separate `psbbnLook` field (record version 14;
+version 13 and older records default to ReNavi). Under Backgrounds >
+PSBBN Original, the Visual style row selects:
+
+| Setting | Texture mapping | Planes |
+|---|---|---:|
+| ReNavi 1.2.0 | ReNavi `space_layer1`, `space_layer3`, `space1024` | 3 |
+| PSBBN Classic | ReNavi `space_layer1` + `space_layer3_classic` | 2 |
+| Nexus Original | Nexus Original snapshot pair, byte-identical to Classic | 2 |
+| Nexus Nebula | Nexus `nebula/space_layer1` + `space_layer3` | 2 |
+| Nexus Eclipse | Nexus `eclipse/space_layer1` + `space_layer3` | 2 |
+
+Five additional TIM2 files are embedded as raw, unmodified data. The loader
+accepts both the original zlib-compressed resources and raw TIM2 files. Only
+the selected style is decoded into EE memory and uploaded to GS VRAM.
+
+The archived Nexus XML confirms a dynamic two-layer wallpaper pair. The Nexus
+`bg.bnx` has not yet been completely disassembled, so its exact animation,
+camera, cloud movement and layout transitions remain fidelity gaps. Nexus
+variants currently reuse the shared cloud texture and compatible two-layer
+composition rather than claiming full runtime parity.
+
+The selected style is saved independently from the background and restored
+during startup and live Appearance previews. The new field is appended to
+the v13 record so existing settings migrate without loss and default to
+ReNavi.
+
+Still not reproduced: the separate edge plane (`COL4/CLIP`) and camera-pose
+bridge for `LINK/AJST/CRCT/RELS`.

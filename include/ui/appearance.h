@@ -39,6 +39,7 @@ typedef struct {
   LunaAnimations animations;
   LunaMenuCubes menuCubes;
   uint32_t themeBase; // Reset target only. Never overwrite individual settings at load.
+  uint32_t psbbnLook; // Independent PSBBN/ReNavi/Nexus wallpaper selector.
 } LunaAppearance;
 
 // Always fills settings, including legacy/default fallback on read errors.

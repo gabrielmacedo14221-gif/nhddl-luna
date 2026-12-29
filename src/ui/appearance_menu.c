@@ -10,6 +10,7 @@
 #include "ui/navigation.h"
 #include "ui/ambient.h"
 #include "ui/space_flight.h"
+#include "ui/psbbn_background.h"
 #include "ui/neo.h"
 #include "ui/file_manager.h"
 #include "options.h"
@@ -30,6 +31,9 @@ static const char *const categories[AP_CATEGORY_COUNT]={
 _Static_assert(AP_CATEGORY_COUNT<=LUNA_MENU_VISIBLE_ROWS,"Appearance must fit in the cube hub");
 static const char *const backgrounds[]={"Stars & Cubes","Ambient Orbs","Red Clouds",
   "System Configuration","Neo","Aurora","Ronin","Torch","Tempest","Space Flight","Underground","Static-X","Phantom","PSBBN Original"};
+static const char *const psbbnLookLabels[PSBBN_LOOK_COUNT]={
+  "ReNavi 1.2.0","PSBBN Classic","Nexus Original","Nexus Nebula","Nexus Eclipse"
+};
 typedef struct {
   LibraryBackground background;
   GlassColorPreset glass;
@@ -151,13 +155,20 @@ static void appearanceReleaseButtons(void) {
 }
 static int appearancePreview(AppearanceEditor *s,const LunaAppearance *a) {
   const LunaAppearance *old=&s->runtime;
+  const int lookChanged = a->background==LIBRARY_BACKGROUND_PSBBN &&
+                          a->psbbnLook!=old->psbbnLook;
+  if(lookChanged && psbbnBackgroundSetLook((int)a->psbbnLook))
+    return -1;
   if(a->background!=old->background&&setLibraryBackground((LibraryBackground)a->background)) {
+    if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
     setLibraryBackground((LibraryBackground)old->background);return -1;
   }
   if(a->font!=old->font&&setUIFont((UIFont)a->font)) {
+    if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
     setLibraryBackground((LibraryBackground)old->background);return -1;
   }
   if(a->orbsAppearance!=old->orbsAppearance&&setAmbientOrbsAppearance((AmbientOrbsAppearance)a->orbsAppearance)) {
+    if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
     setLibraryBackground((LibraryBackground)old->background);setUIFont((UIFont)old->font);return -1;
   }
   setGlassColorPreset((GlassColorPreset)a->glassColor);
@@ -210,6 +221,7 @@ static int appearanceRowCount(AppearanceEditor *s) {
   if(s->category==AP_INTERFACE)return AP_INTERFACE_COUNT;
   if(s->category==AP_CUBES)return AP_CUBE_ROW_COUNT;
   if(s->category==AP_START)return AP_RING_COUNT;
+  if(s->pending.background==LIBRARY_BACKGROUND_PSBBN)return 2;
   if(s->pending.background==LIBRARY_BACKGROUND_NEO)return 1+3;
   if(s->pending.background==LIBRARY_BACKGROUND_SPACE_FLIGHT)return 1+2;
   if(s->pending.background==LIBRARY_BACKGROUND_ORBS)return 1+4+ORB_SHAPE_PLAYTIME;
@@ -231,6 +243,7 @@ static const char *appearanceRowLabel(void *context,int row) {
     case AP_BACKGROUND:
       if(!row)return "Background";
       row--;
+      if(s->pending.background==LIBRARY_BACKGROUND_PSBBN)return "Visual style";
       if(s->pending.background==LIBRARY_BACKGROUND_NEO)return (const char *const[]){"Speed","Density","Color"}[row];
       if(s->pending.background==LIBRARY_BACKGROUND_SPACE_FLIGHT)return row?"Depth":"Speed";
       if(row<4)return (const char *const[]){"Behavior","Appearance","Orb color","Tail color"}[row];
@@ -269,6 +282,7 @@ static const char *appearanceRowValue(void *context,int row) {
     case AP_BACKGROUND:
       if(!row)return backgrounds[a->background];
       row--;
+      if(a->background==LIBRARY_BACKGROUND_PSBBN)return psbbnLookLabels[a->psbbnLook];
       if(a->background==LIBRARY_BACKGROUND_NEO) {
         if(row==0)return (const char *const[]){"Slow","Normal","Fast"}[a->neoSpeed];
         if(row==1)return (const char *const[]){"Sparse","Normal","Dense"}[a->neoDensity];
@@ -316,6 +330,8 @@ static const char *appearanceRowDescription(void *context,int row) {
       "Left / Right chooses a background. Down opens its effects.":
       "Left / Right chooses a background.";
     row--;
+    if(s->pending.background==LIBRARY_BACKGROUND_PSBBN)
+      return "Select the source texture set. ReNavi includes its separate far layer; Classic and Nexus use two layers.";
     if(s->pending.background==LIBRARY_BACKGROUND_NEO)return (const char *const[]){
       "Change how quickly Neo's characters fall. Normal keeps the original speed.",
       "Choose sparse, normal, or dense rain. Normal keeps the original column count.",
@@ -401,6 +417,10 @@ static void appearanceAdjust(void *context,int row,int direction) {
         break;
       }
       row--;
+      if(candidate.background==LIBRARY_BACKGROUND_PSBBN) {
+        candidate.psbbnLook=(candidate.psbbnLook+PSBBN_LOOK_COUNT+direction)%PSBBN_LOOK_COUNT;
+        break;
+      }
       if(candidate.background==LIBRARY_BACKGROUND_NEO) {
         uint32_t *value=row==0?&candidate.neoSpeed:row==1?&candidate.neoDensity:&candidate.neoColor;
         unsigned count=row==0?NEO_SPEED_COUNT:row==1?NEO_DENSITY_COUNT:NEO_COLOR_COUNT;
@@ -450,7 +470,8 @@ int uiAppearanceLoop(Target *target) {
   state.pending=state.runtime=state.saved;
   state.theme=appearanceResetThemeIndex(&state.saved);
   // Empty-library entry has not run the library's appearance initialization.
-  int previewError=setLibraryBackground((LibraryBackground)state.saved.background);
+  int previewError=psbbnBackgroundSetLook((int)state.saved.psbbnLook)!=0;
+  if(setLibraryBackground((LibraryBackground)state.saved.background))previewError=1;
   if(setUIFont((UIFont)state.saved.font))previewError=1;
   if(setAmbientOrbsAppearance((AmbientOrbsAppearance)state.saved.orbsAppearance))previewError=1;
   setAmbientOrbsTheme((AmbientOrbsTheme)state.saved.orbsTheme,uiNowMs());
