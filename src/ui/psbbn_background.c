@@ -593,6 +593,8 @@ int psbbnBackgroundSetLook(int look) {
   if(reload)psbbnBackgroundRelease();
   activeLook=look;
   if(reload && psbbnBackgroundPrepare()) {
+    /* Drop any first-layer allocation made before the next layer failed. */
+    psbbnBackgroundRelease();
     activeLook=previous;
     return -1;
   }

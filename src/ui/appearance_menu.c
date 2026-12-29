@@ -182,11 +182,11 @@ static int appearancePreview(AppearanceEditor *s,const LunaAppearance *a) {
     return -1;
   }
   if(a->font!=old->font&&setUIFont((UIFont)a->font)) {
-    if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
+    if(enteringPsbbn||lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
     setLibraryBackground((LibraryBackground)old->background);return -1;
   }
   if(a->orbsAppearance!=old->orbsAppearance&&setAmbientOrbsAppearance((AmbientOrbsAppearance)a->orbsAppearance)) {
-    if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
+    if(enteringPsbbn||lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
     setLibraryBackground((LibraryBackground)old->background);setUIFont((UIFont)old->font);return -1;
   }
   setGlassColorPreset((GlassColorPreset)a->glassColor);
