@@ -90,6 +90,7 @@ typedef struct {
 static PsbbnTexture textures[PSBBN_TEX_COUNT];
 static PsbbnTexture cloudTexture;
 static int activeLook=PSBBN_LOOK_RENAVI;
+static int lastPrepareError;
 static PsbbnParticle particles[PSBBN_PARTICLE_COUNT];
 static PsbbnParticle dparticles[PSBBN_DPARTICLE_COUNT];
 static PsbbnAlpha layerAlpha[3];
@@ -156,34 +157,37 @@ static void psbbnReleaseTexture(PsbbnTexture *entry) {
  * in the original GS representation.
  */
 static int psbbnLoadTim2(PsbbnTexture *entry,
-                         const unsigned char *compressed,
-                         unsigned int compressedSize,
+                         const unsigned char *source,
+                         unsigned int sourceSize,
                          unsigned int expandedSize) {
-  unsigned char *file = NULL;
+  const unsigned char *file = source;
+  unsigned char *expanded = NULL;
   unsigned char *pixels = NULL;
   uLongf fileSize = (uLongf)expandedSize;
   uint32_t total, clutSize, imageSize, pixelBytes, paletteBytes;
-  uint32_t width, height, psm, cpsm, csm, expectedColors;
-  uint32_t allocation;
+  uint32_t width, height, psm, cpsm, csm, expectedColors, allocation;
   uint16_t pictureHeaderSize, colors;
   int imageType, clutType;
 
-  if (!entry || !compressed || !compressedSize || expandedSize < 64U)
+  if (!entry || !source || !sourceSize || expandedSize < 64U)
     return -1;
 
-  file = (unsigned char *)memalign(128, expandedSize);
-  if (!file) return -1;
-  if (compressedSize==expandedSize && memcmp(compressed,"TIM2",4)==0) {
-    memcpy(file,compressed,expandedSize);
-  } else if (uncompress(file,&fileSize,compressed,compressedSize)!=Z_OK ||
-             fileSize!=expandedSize) {
-    free(file);
-    return -1;
+  /* Raw archive TIM2 data is parsed in place; only compressed legacy data
+     needs a temporary decompression buffer. This removes a 256 KiB copy. */
+  if (!(sourceSize == expandedSize && memcmp(source, "TIM2", 4) == 0)) {
+    expanded = (unsigned char *)memalign(128, expandedSize);
+    if (!expanded) return -1;
+    if (uncompress(expanded, &fileSize, source, sourceSize) != Z_OK ||
+        fileSize != expandedSize) {
+      free(expanded);
+      return -1;
+    }
+    file = expanded;
   }
 
   if (memcmp(file, "TIM2", 4) != 0 || file[4] != 4 ||
       readLE16(file + 6) != 1) {
-    free(file);
+    free(expanded);
     return -1;
   }
 
@@ -202,7 +206,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
       imageSize > total - pictureHeaderSize ||
       clutSize > total - pictureHeaderSize - imageSize ||
       !width || !height || width > 1024U || height > 1024U) {
-    free(file);
+    free(expanded);
     return -1;
   }
 
@@ -218,26 +222,26 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
     pixelBytes = width * height;
     expectedColors = 256U;
   } else {
-    free(file);
+    free(expanded);
     return -1;
   }
 
   if (cpsm != GS_PSM_CT32 || csm != 0 || clutType != 3 ||
       imageSize < pixelBytes) {
-    free(file);
+    free(expanded);
     return -1;
   }
 
   paletteBytes = expectedColors * 4U;
   if (clutSize < paletteBytes) {
-    free(file);
+    free(expanded);
     return -1;
   }
 
   allocation = align128(pixelBytes + paletteBytes);
   pixels = (unsigned char *)memalign(128, allocation);
   if (!pixels) {
-    free(file);
+    free(expanded);
     return -1;
   }
   memset(pixels, 0, allocation);
@@ -250,7 +254,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
   entry->gs.Height = height;
   entry->gs.PSM = (u8)psm;
   entry->gs.ClutPSM = GS_PSM_CT32;
-  entry->gs.TBW = 0;
+  entry->gs.TBW = (u8)((width + 63U) >> 6);
   entry->gs.Mem = (u32 *)pixels;
   entry->gs.Clut = (u32 *)(pixels + pixelBytes);
   entry->gs.Filter = GS_FILTER_LINEAR;
@@ -258,10 +262,9 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
   entry->gs.Delayed = GS_SETTING_ON;
   entry->ready = 1;
 
-  free(file);
+  free(expanded);
   return 0;
 }
-
 /* The original cloud pattern is one 256x256 CT32 texture (RGBA bytes). */
 static int psbbnLoadCloudPattern(void) {
   unsigned char *pixels;
@@ -583,12 +586,17 @@ static int psbbnHasAllocatedTextures(void) {
   return cloudTexture.ready || cloudTexture.failed || cloudTexture.gs.Mem!=NULL;
 }
 int psbbnBackgroundSetLook(int look) {
+  const int previous=activeLook;
   const int reload=psbbnHasAllocatedTextures();
   if(look<PSBBN_LOOK_RENAVI||look>=PSBBN_LOOK_COUNT)return -1;
   if(look==activeLook)return 0;
   if(reload)psbbnBackgroundRelease();
   activeLook=look;
-  return reload?psbbnBackgroundPrepare():0;
+  if(reload && psbbnBackgroundPrepare()) {
+    activeLook=previous;
+    return -1;
+  }
+  return 0;
 }
 
 static void psbbnDrawBlackCover(uint32_t nowMs) {
@@ -611,16 +619,20 @@ int psbbnBackgroundPrepare(void) {
   const int layer0=psbbnLookLayer0(activeLook);
   const int layer1=psbbnLookLayer1(activeLook);
   const int farLayer=psbbnLookFarLayer(activeLook);
-  if(!gsGlobal)return -1;
-  if(psbbnLoadTexture(layer0)||psbbnLoadTexture(layer1))return -1;
-  if(farLayer>=0)(void)psbbnLoadTexture(farLayer);
+  lastPrepareError=0;
+  if(!gsGlobal) { lastPrepareError=1; return -1; }
+  if(psbbnLoadTexture(layer0)) { lastPrepareError=10+layer0; return -1; }
+  if(psbbnLoadTexture(layer1)) { lastPrepareError=20+layer1; return -1; }
+  if(farLayer>=0 && psbbnLoadTexture(farLayer))
+    lastPrepareError=30+farLayer;
   if(!cloudTexture.ready&&!cloudTexture.failed)(void)psbbnLoadCloudPattern();
   (void)psbbnBind(&textures[layer0]);
   (void)psbbnBind(&textures[layer1]);
-  if(farLayer>=0)(void)psbbnBind(&textures[farLayer]);
+  if(farLayer>=0 && textures[farLayer].ready)(void)psbbnBind(&textures[farLayer]);
   (void)psbbnBind(&cloudTexture);
   return 0;
 }
+int psbbnBackgroundLastError(void) { return lastPrepareError; }
 
 void psbbnBackgroundStart(uint32_t durationMs) {
   coverActive = 1;

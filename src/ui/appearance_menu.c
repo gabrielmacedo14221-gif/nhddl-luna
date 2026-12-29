@@ -150,6 +150,14 @@ typedef struct {
   LunaCubePageFocus pageFocus;
 } AppearanceEditor;
 
+static const char *appearancePsbbnPrepareError(void) {
+  const int error=psbbnBackgroundLastError();
+  if(error==1)return "PSBBN renderer: graphics context unavailable";
+  if(error>=10&&error<20)return "PSBBN layer 1 texture load failed";
+  if(error>=20&&error<30)return "PSBBN layer 2 texture load failed";
+  if(error>=30&&error<40)return "PSBBN far texture load failed";
+  return "PSBBN background initialization failed";
+}
 static void appearanceReleaseButtons(void) {
   while(pollInput()&(PAD_CROSS|PAD_CIRCLE|PAD_TRIANGLE|PAD_START))usleep(1000);
 }
@@ -162,11 +170,16 @@ static int appearancePreview(AppearanceEditor *s,const LunaAppearance *a) {
   /* Select the texture set before activating the PSBBN renderer. On other
      backgrounds, do not touch or initialize the PSBBN texture resources. */
   if((enteringPsbbn||lookChanged) &&
-     psbbnBackgroundSetLook((int)a->psbbnLook))
+     psbbnBackgroundSetLook((int)a->psbbnLook)) {
+    s->message=appearancePsbbnPrepareError();
     return -1;
+  }
   if(a->background!=old->background&&setLibraryBackground((LibraryBackground)a->background)) {
-    if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
-    setLibraryBackground((LibraryBackground)old->background);return -1;
+    if(enteringPsbbn||lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
+    setLibraryBackground((LibraryBackground)old->background);
+    if(a->background==LIBRARY_BACKGROUND_PSBBN)
+      s->message=appearancePsbbnPrepareError();
+    return -1;
   }
   if(a->font!=old->font&&setUIFont((UIFont)a->font)) {
     if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
@@ -455,7 +468,10 @@ static void appearanceAdjust(void *context,int row,int direction) {
   if(!memcmp(&candidate,&s->pending,sizeof(candidate)))return;
   candidate.themeBase=selectedTheme;
   s->savedAt=0;
-  if(appearancePreview(s,&candidate)) {s->message="Could not preview appearance";return;}
+  if(appearancePreview(s,&candidate)) {
+    if(!s->message)s->message="Could not preview appearance";
+    return;
+  }
   if(saveAppearance(s->target,&candidate)) {
     s->message=appearancePreview(s,&s->saved)?"Could not restore appearance":"Could not save appearance settings";
     s->pending=s->runtime;
@@ -485,7 +501,9 @@ int uiAppearanceLoop(Target *target) {
   setAmbientOrbsShapes(state.saved.orbShapes,uiNowMs());
   appearancePreview(&state,&state.saved);
   if(state.loadError)state.message="Could not read appearance settings";
-  else if(previewError)state.message="Could not preview appearance";
+  else if(previewError)
+    state.message=state.saved.background==LIBRARY_BACKGROUND_PSBBN ?
+      appearancePsbbnPrepareError() : "Could not preview appearance";
   appearanceCubeLoop(&state);appearanceReleaseButtons();return 0;
 }
 

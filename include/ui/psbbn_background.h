@@ -16,6 +16,7 @@ int psbbnBackgroundSetLook(int look);
 
 /* Called by LUNA's shared library-background renderer. */
 int psbbnBackgroundPrepare(void);
+int psbbnBackgroundLastError(void);
 void psbbnBackgroundDraw(uint32_t nowMs);
 void psbbnBackgroundRelease(void);
 
