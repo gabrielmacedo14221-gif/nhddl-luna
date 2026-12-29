@@ -19,7 +19,7 @@ Four Nexus wallpaper layers are also embedded byte-for-byte from branch
 | `nexus_nebula_space0.tm2` | `appearance/wallpapers/nebula/space_layer1.tm2` | `cee08d46b2b0b2817b47a4e1a98f7dfaf0cf9238` |
 | `nexus_nebula_space1.tm2` | `appearance/wallpapers/nebula/space_layer3.tm2` | `969a770ae3df6812a7c151af998a14ecc0256167` |
 | `nexus_eclipse_space0.tm2` | `appearance/wallpapers/eclipse/space_layer1.tm2` | `e4341e688b19db66017945e98481abaa54e50417` |
-| `nexus_eclipse_space1.tm2` | `appearance/wallpapers/eclipse/space_layer3.tm2` | `2c0f1a97b2df` (retrieved from branch `Nexus`; full blob SHA available in Git) |
+| `nexus_eclipse_space1.tm2` | `appearance/wallpapers/eclipse/space_layer3.tm2` | `2c0f1a97b2fedba7e73973abce7a4d21ed0cc022` |
 
 The Appearance screen exposes five styles: ReNavi 1.2.0, PSBBN Classic,
 Nexus Original, Nexus Nebula and Nexus Eclipse. Only the active style's TIM2
@@ -34,4 +34,4 @@ loader supports original RGBA data.
 The Nexus `bg.bnx` script has not been fully disassembled, so its exact
 animation, camera, cloud-transition and layout timing are not claimed as
 reproduced. Nexus styles reuse the shared cloud texture and compatible
-Two-layer composition while preserving the archived Nexus texture artwork.
+two-layer composition while preserving the archived Nexus texture artwork.

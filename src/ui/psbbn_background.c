@@ -577,8 +577,10 @@ static int psbbnLoadTexture(int index) {
   return textures[index].ready?0:-1;
 }
 static int psbbnHasAllocatedTextures(void) {
-  for(int i=0;i<PSBBN_TEX_COUNT;i++)if(textures[i].gs.Mem)return 1;
-  return cloudTexture.gs.Mem!=NULL;
+  for(int i=0;i<PSBBN_TEX_COUNT;i++)
+    if(textures[i].ready || textures[i].failed || textures[i].gs.Mem)
+      return 1;
+  return cloudTexture.ready || cloudTexture.failed || cloudTexture.gs.Mem!=NULL;
 }
 int psbbnBackgroundSetLook(int look) {
   const int reload=psbbnHasAllocatedTextures();
