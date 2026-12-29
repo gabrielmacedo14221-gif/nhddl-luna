@@ -5,11 +5,10 @@
  *   src/bnx/common/bg.sma
  * and verified against the user's uploaded bg.xml/bg.amx/TIM2 assets.
  *
- * The scene preserves the original three additive space planes, plane
- * orientation, Rich/Poor layouts, alpha transitions, black startup cover and
- * the native Cloud particle shell. The camera-follow messages (AJST/CRCT/
- * LINK/RELS) are exposed only as a future integration point: LUNA does not
- * share the original BN scene/camera graph.
+ * Reconstructed against the ReNavi 1.2.0 bg.amx bytecode and bg.xml.
+ * The renderer preserves the script-driven space planes, Rich/Poor layouts,
+ * additive blending, alpha transitions, black startup cover and Cloud shell.
+ * Camera-follow messages (AJST/CRCT/LINK/RELS) still need a camera-pose bridge.
  */
 #include "ui/psbbn_background.h"
 #include "ui/graphics.h"
@@ -331,11 +330,9 @@ static void psbbnSetLayoutTargets(int layout, uint32_t duration) {
   if (layout == PSBBN_LAYOUT_POOR1 || layout == PSBBN_LAYOUT_POOR2) {
     psbbnSetAlpha(&layerAlpha[0], 0.70f, duration);
     psbbnSetAlpha(&layerAlpha[1], 1.00f, duration);
-    psbbnSetAlpha(&layerAlpha[2], 0.00f, duration);
   } else {
     psbbnSetAlpha(&layerAlpha[0], 0.80f, duration);
     psbbnSetAlpha(&layerAlpha[1], 1.00f, duration);
-    psbbnSetAlpha(&layerAlpha[2], 0.50f, duration);
   }
 }
 
@@ -352,9 +349,9 @@ static void psbbnInitParticles(void) {
     p->vx = psbbnRandomUnit() * 0.0002f - 0.0001f;
     p->vy = psbbnRandomUnit() * 0.0002f - 0.0001f;
     p->vz = 0.0f; /* bg.sma's cloud is a flat, billboarded layer */
-    p->r = (uint8_t)(128.0f * clamp01(0.3f + psbbnRandomUnit() * 0.2f - 0.1f));
-    p->g = (uint8_t)(128.0f * clamp01(0.5f + psbbnRandomUnit() * 0.2f - 0.1f));
-    p->b = 128;
+    p->r = (uint8_t)(255.0f * clamp01(0.3f + psbbnRandomUnit() * 0.2f - 0.1f));
+    p->g = (uint8_t)(255.0f * clamp01(0.5f + psbbnRandomUnit() * 0.2f - 0.1f));
+    p->b = 255;
   }
 
   for (i = 0; i < PSBBN_DPARTICLE_COUNT; i++) {
@@ -365,7 +362,7 @@ static void psbbnInitParticles(void) {
     p->vx = psbbnRandomUnit() * 0.0002f - 0.0001f;
     p->vy = psbbnRandomUnit() * 0.0002f - 0.0001f;
     p->vz = 0.0f;
-    p->r = p->g = p->b = 128;
+    p->r = p->g = p->b = 255;
   }
 
   particlesInitialized = 1;
@@ -472,18 +469,31 @@ static void psbbnDrawCloudSprite(const PsbbnParticle *p, int alpha,
   const float screenH = (float)gsGlobal->Height;
   /* Project the original 15,000-unit cloud scale at z=-20,000 through the
      source 1024x512 plane framing. */
+  /*
+   * The cloud is at z=-20000 with local scale 15000. It shares the
+   * scale-40 plane's depth (g_layer_dist is about 500), whose source
+   * aspect ratio is 2:1. Use that projected plane width rather than the
+   * 4:3/16:9 viewport width so cloud sprites line up with the nebula planes.
+   */
+  const float planeW = screenH * 2.0f;
   const float x = screenW * 0.5f +
-      p->x * (15000.0f / (1024.0f * 40.0f)) * screenW;
+      p->x * (15000.0f / (1024.0f * 40.0f)) * planeW;
   const float y = screenH * 0.5f -
       p->y * (15000.0f / (512.0f * 40.0f)) * screenH;
-  const float halfW = (4500.0f / (1024.0f * 40.0f)) * screenW;
+  const float halfW = (4500.0f / (1024.0f * 40.0f)) * planeW;
   const float halfH = (3750.0f / (512.0f * 40.0f)) * screenH;
   const int finalAlpha = secondary ? (alpha >> 2) : alpha;
+  /*
+   * ReNavi sets the Cloud object color to (0.3, 0.5, 1.0, 0.7);
+   * Cloud::InitColor stores RGB as 0..255 vertex colors. gsKit's GS alpha
+   * register uses 0..128, so convert the shell alpha before packing it.
+   */
+  const int gsAlpha = (int)((float)finalAlpha * 0.7f * (128.0f / 255.0f));
   const uint64_t tint = GS_SETREG_RGBA(
-      secondary ? 38 : p->r,
-      secondary ? 64 : p->g,
-      128,
-      (int)(finalAlpha * 0.7f));
+      secondary ? 255 : p->r,
+      secondary ? 255 : p->g,
+      255,
+      gsAlpha);
 
   gsKit_prim_sprite_texture(gsGlobal, &cloudTexture.gs,
       x - halfW, y - halfH, 0.0f, 0.0f,
@@ -577,9 +587,9 @@ void psbbnBackgroundStart(uint32_t durationMs) {
 
 void psbbnBackgroundFade(float layer0Alpha, float layer1Alpha,
                          uint32_t durationMs) {
+  /* FADE in bg.amx targets only the two primary space layers. */
   psbbnSetAlpha(&layerAlpha[0], layer0Alpha, durationMs);
   psbbnSetAlpha(&layerAlpha[1], layer1Alpha, durationMs);
-  psbbnSetAlpha(&layerAlpha[2], clamp01(layer0Alpha) * 0.5f, durationMs);
 }
 
 void psbbnBackgroundSetLayout(int rich, uint32_t fadeOutMs,
@@ -598,7 +608,6 @@ void psbbnBackgroundSetLayout(int rich, uint32_t fadeOutMs,
   transitionState = 1;
   psbbnSetAlpha(&layerAlpha[0], 0.0f, fadeOutMs);
   psbbnSetAlpha(&layerAlpha[1], 0.0f, fadeOutMs);
-  psbbnSetAlpha(&layerAlpha[2], 0.0f, fadeOutMs);
   if (fadeOutMs == 0U) {
     psbbnSetLayoutTargets(transitionLayout, transitionFadeIn);
     transitionState = 0;
@@ -642,6 +651,8 @@ void psbbnBackgroundDraw(uint32_t nowMs) {
        two-second reveal when this wallpaper is first selected. */
     psbbnBackgroundStart(2000U);
     psbbnSetLayoutTargets(PSBBN_LAYOUT_RICH1, 2500U);
+    /* The AMX creates the look-dependent space2 plane independently. */
+    psbbnSetAlpha(&layerAlpha[2], 0.50f, 2500U);
   }
 
   {
@@ -655,8 +666,7 @@ void psbbnBackgroundDraw(uint32_t nowMs) {
   psbbnUpdateAlpha(&layerAlpha[2]);
 
   if (transitionState == 1 &&
-      !layerAlpha[0].active && !layerAlpha[1].active &&
-      !layerAlpha[2].active) {
+      !layerAlpha[0].active && !layerAlpha[1].active) {
     psbbnSetLayoutTargets(transitionLayout, transitionFadeIn);
     transitionState = 0;
   }
@@ -665,23 +675,31 @@ void psbbnBackgroundDraw(uint32_t nowMs) {
     PsbbnDrawState saved = psbbnBeginDraw();
     psbbnDrawClouds();
 
+    /*
+     * space2 is a look-dependent third plane, separate from the Rich/Poor
+     * pair in bg.amx. LUNA selects this scene as a preset, so it enables the
+     * third plane while retaining its alpha across primary-layer transitions.
+     */
+    psbbnDrawPlane(&textures[PSBBN_TEX_FAR], layerAlpha[2].value,
+                   0.0f, 0.0f, 0);
+
     if (currentLayout == PSBBN_LAYOUT_POOR1 ||
         currentLayout == PSBBN_LAYOUT_POOR2) {
-      const float y0 = currentLayout == PSBBN_LAYOUT_POOR1 ? -32.0f : 32.0f;
+      const int poor1 = currentLayout == PSBBN_LAYOUT_POOR1;
+      const float y0 = poor1 ? -32.0f : 32.0f;
       const float y1 = -y0;
-      /* Both poor-layout planes use space_layer3.tm2 in the original script. */
+      /* Both Poor variants use space1; the 180-degree flip alternates. */
       psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[0].value,
-                     -80.0f, y0, 1);
+                     -80.0f, y0, poor1);
       psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[1].value,
-                     50.0f, y1, 0);
+                     50.0f, y1, !poor1);
     } else {
-      /* Rich modes: far (55x), layer0 (40x, Z-rotated 180°), layer1 (25x). */
-      psbbnDrawPlane(&textures[PSBBN_TEX_FAR], layerAlpha[2].value,
-                     0.0f, 0.0f, 0);
+      const int rich1 = currentLayout == PSBBN_LAYOUT_RICH1;
+      /* Rich1 flips space0; Rich2 flips space1. */
       psbbnDrawPlane(&textures[PSBBN_TEX_LAYER0], layerAlpha[0].value,
-                     0.0f, 1.0f, 1);
+                     0.0f, 1.0f, rich1);
       psbbnDrawPlane(&textures[PSBBN_TEX_LAYER1], layerAlpha[1].value,
-                     0.0f, 1.0f, 0);
+                     0.0f, 1.0f, !rich1);
     }
 
     psbbnDrawBlackCover(clockElapsed);
