@@ -141,3 +141,12 @@ ReNavi.
 
 Still not reproduced: the separate edge plane (`COL4/CLIP`) and camera-pose
 bridge for `LINK/AJST/CRCT/RELS`.
+
+
+## Raw source resources
+
+The first four ReNavi source resources in `assets/psbbn/README.md` are the
+exact files from the ReNavi archive branch, not converted screenshots or
+repacked LUNA-era artwork. The assembly embeds those resources directly.
+The TIM2 reader validates the raw container metadata before uploading each
+texture, retaining the palette/indexed pixel data and GS format unchanged.

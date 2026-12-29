@@ -159,7 +159,7 @@ set_source_files_properties(src/ui/underground_art.S PROPERTIES
 
 set_source_files_properties(src/ui/psbbn_background_art.S PROPERTIES
     COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn"
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space0.tm2z;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space1.tm2z;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space2.tm2z;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_cloud_pattern_0000.rawz;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space1_classic.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_nebula_space0.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_nebula_space1.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_eclipse_space0.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_eclipse_space1.tm2"
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space0_original.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space1_original.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space2_far.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_cloud_pattern_0000.raw;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/psbbn_space1_classic.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_nebula_space0.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_nebula_space1.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_eclipse_space0.tm2;${CMAKE_CURRENT_SOURCE_DIR}/assets/psbbn/nexus_eclipse_space1.tm2"
 )
 if(LUNA_CAMERA_ANIMATIONS)
   target_sources(${EE_BIN} PRIVATE src/ui/luna_motion.c src/ui/camera_transitions.c)

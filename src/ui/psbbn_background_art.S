@@ -1,37 +1,37 @@
-/* Original PSBBN compressed resources, embedded without conversion. */
+/* Original ReNavi/PSBBN and Nexus artwork, embedded byte-for-byte. */
 .section .rodata
 .balign 128
-.global psbbnSpace0Compressed
-psbbnSpace0Compressed:
-.incbin "psbbn_space0.tm2z"
-.global psbbnSpace0CompressedSize
-psbbnSpace0CompressedSize:
-.long psbbnSpace0CompressedEnd - psbbnSpace0Compressed
-psbbnSpace0CompressedEnd:
+.global psbbnSpace0Data
+psbbnSpace0Data:
+.incbin "psbbn_space0_original.tm2"
+.global psbbnSpace0DataSize
+psbbnSpace0DataSize:
+.long psbbnSpace0DataEnd-psbbnSpace0Data
+psbbnSpace0DataEnd:
 .balign 128
-.global psbbnSpace1Compressed
-psbbnSpace1Compressed:
-.incbin "psbbn_space1.tm2z"
-.global psbbnSpace1CompressedSize
-psbbnSpace1CompressedSize:
-.long psbbnSpace1CompressedEnd - psbbnSpace1Compressed
-psbbnSpace1CompressedEnd:
+.global psbbnSpace1Data
+psbbnSpace1Data:
+.incbin "psbbn_space1_original.tm2"
+.global psbbnSpace1DataSize
+psbbnSpace1DataSize:
+.long psbbnSpace1DataEnd-psbbnSpace1Data
+psbbnSpace1DataEnd:
 .balign 128
-.global psbbnSpace2Compressed
-psbbnSpace2Compressed:
-.incbin "psbbn_space2.tm2z"
-.global psbbnSpace2CompressedSize
-psbbnSpace2CompressedSize:
-.long psbbnSpace2CompressedEnd - psbbnSpace2Compressed
-psbbnSpace2CompressedEnd:
+.global psbbnSpace2Data
+psbbnSpace2Data:
+.incbin "psbbn_space2_far.tm2"
+.global psbbnSpace2DataSize
+psbbnSpace2DataSize:
+.long psbbnSpace2DataEnd-psbbnSpace2Data
+psbbnSpace2DataEnd:
 .balign 128
-.global psbbnCloud0000Compressed
-psbbnCloud0000Compressed:
-.incbin "psbbn_cloud_pattern_0000.rawz"
-.global psbbnCloud0000CompressedSize
-psbbnCloud0000CompressedSize:
-.long psbbnCloud0000CompressedEnd - psbbnCloud0000Compressed
-psbbnCloud0000CompressedEnd:
+.global psbbnCloud0000Data
+psbbnCloud0000Data:
+.incbin "psbbn_cloud_pattern_0000.raw"
+.global psbbnCloud0000DataSize
+psbbnCloud0000DataSize:
+.long psbbnCloud0000DataEnd-psbbnCloud0000Data
+psbbnCloud0000DataEnd:
 .balign 128
 .global psbbnClassicLayer1
 psbbnClassicLayer1:

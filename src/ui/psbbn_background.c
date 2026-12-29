@@ -21,14 +21,14 @@
 #include <string.h>
 #include <zlib.h>
 
-extern const unsigned char psbbnSpace0Compressed[];
-extern const unsigned char psbbnSpace1Compressed[];
-extern const unsigned char psbbnSpace2Compressed[];
-extern const unsigned char psbbnCloud0000Compressed[];
-extern const unsigned int psbbnSpace0CompressedSize;
-extern const unsigned int psbbnSpace1CompressedSize;
-extern const unsigned int psbbnSpace2CompressedSize;
-extern const unsigned int psbbnCloud0000CompressedSize;
+extern const unsigned char psbbnSpace0Data[];
+extern const unsigned char psbbnSpace1Data[];
+extern const unsigned char psbbnSpace2Data[];
+extern const unsigned char psbbnCloud0000Data[];
+extern const unsigned int psbbnSpace0DataSize;
+extern const unsigned int psbbnSpace1DataSize;
+extern const unsigned int psbbnSpace2DataSize;
+extern const unsigned int psbbnCloud0000DataSize;
 extern const unsigned char psbbnClassicLayer1[];
 extern const unsigned int psbbnClassicLayer1Size;
 extern const unsigned char psbbnNexusNebula0[];
@@ -271,9 +271,12 @@ static int psbbnLoadCloudPattern(void) {
 
   pixels = (unsigned char *)memalign(128, (uint32_t)size);
   if (!pixels) return -1;
-  if (uncompress(pixels, &size, psbbnCloud0000Compressed,
-                 psbbnCloud0000CompressedSize) != Z_OK ||
-      size != 256U * 256U * 4U) {
+  if (psbbnCloud0000DataSize == (uint32_t)size) {
+    /* The ReNavi archive stores this cloud texture as original RGBA bytes. */
+    memcpy(pixels, psbbnCloud0000Data, (size_t)size);
+  } else if (uncompress(pixels, &size, psbbnCloud0000Data,
+                        psbbnCloud0000DataSize) != Z_OK ||
+             size != 256U * 256U * 4U) {
     free(pixels);
     cloudTexture.failed = 1;
     return -1;
@@ -558,9 +561,9 @@ static int psbbnLoadTexture(int index) {
   unsigned int size=0,expandedSize=0;
   if(index<0||index>=PSBBN_TEX_COUNT)return -1;
   switch(index) {
-    case PSBBN_TEX_RENAVI_LAYER0:data=psbbnSpace0Compressed;size=psbbnSpace0CompressedSize;expandedSize=262272U;break;
-    case PSBBN_TEX_RENAVI_LAYER1:data=psbbnSpace1Compressed;size=psbbnSpace1CompressedSize;expandedSize=132160U;break;
-    case PSBBN_TEX_RENAVI_FAR:data=psbbnSpace2Compressed;size=psbbnSpace2CompressedSize;expandedSize=262272U;break;
+    case PSBBN_TEX_RENAVI_LAYER0:data=psbbnSpace0Data;size=psbbnSpace0DataSize;expandedSize=262272U;break;
+    case PSBBN_TEX_RENAVI_LAYER1:data=psbbnSpace1Data;size=psbbnSpace1DataSize;expandedSize=132160U;break;
+    case PSBBN_TEX_RENAVI_FAR:data=psbbnSpace2Data;size=psbbnSpace2DataSize;expandedSize=262272U;break;
     case PSBBN_TEX_CLASSIC_LAYER1:data=psbbnClassicLayer1;size=psbbnClassicLayer1Size;expandedSize=262272U;break;
     case PSBBN_TEX_NEBULA_LAYER0:data=psbbnNexusNebula0;size=psbbnNexusNebula0Size;expandedSize=132160U;break;
     case PSBBN_TEX_NEBULA_LAYER1:data=psbbnNexusNebula1;size=psbbnNexusNebula1Size;expandedSize=132160U;break;
