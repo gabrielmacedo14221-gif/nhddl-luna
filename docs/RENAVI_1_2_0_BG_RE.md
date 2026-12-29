@@ -105,4 +105,6 @@ The change is isolated on `renavi-1.2.0-fidelity`; it does not modify `luna-BBN`
 5. Reproduce the black edge plane and camera-pose follow messages.
 6. Compare cloud pattern index handling with the full ReNavi resource set; this ZIP contains the texture assets but does not include a separate cloud pattern image.
 
-No PS2 binary build or real-hardware test is claimed by this document.
+The GitHub Actions build for this branch compiled `src/ui/psbbn_background.c` successfully (the log reached and completed `psbbn_background.c.obj`). The overall job then stopped in `src/devices/mmce.c` because the CI checkout did not contain the sibling dependency `../neutrino/common/include/mmce_shared.h`. The repository's `.gitmodules` declares only `iop/mmceman`, so this custom Neutrino header is not fetched by that workflow. The PSBBN renderer object itself therefore passed compilation, but no complete LUNA ELF artifact was produced by CI.
+
+No complete PS2 ELF build or real-hardware test is claimed by this document.
