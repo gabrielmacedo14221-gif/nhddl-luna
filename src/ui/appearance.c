@@ -485,7 +485,8 @@ int saveAppearance(Target *target, const LunaAppearance *settings) {
 LibraryBackground loadLibraryBackground(Target *target) {
   LunaAppearance settings;
   loadAppearance(target, &settings);
-  (void)psbbnBackgroundSetLook((int)settings.psbbnLook);
+  if(settings.background==LIBRARY_BACKGROUND_PSBBN)
+    (void)psbbnBackgroundSetLook((int)settings.psbbnLook);
   return (LibraryBackground)settings.background;
 }
 GETTER(GlassColorPreset, loadGlassColorPreset, glassColor)

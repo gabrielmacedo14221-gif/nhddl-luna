@@ -155,9 +155,14 @@ static void appearanceReleaseButtons(void) {
 }
 static int appearancePreview(AppearanceEditor *s,const LunaAppearance *a) {
   const LunaAppearance *old=&s->runtime;
+  const int enteringPsbbn = a->background==LIBRARY_BACKGROUND_PSBBN &&
+                             old->background!=LIBRARY_BACKGROUND_PSBBN;
   const int lookChanged = a->background==LIBRARY_BACKGROUND_PSBBN &&
                           a->psbbnLook!=old->psbbnLook;
-  if(lookChanged && psbbnBackgroundSetLook((int)a->psbbnLook))
+  /* Select the texture set before activating the PSBBN renderer. On other
+     backgrounds, do not touch or initialize the PSBBN texture resources. */
+  if((enteringPsbbn||lookChanged) &&
+     psbbnBackgroundSetLook((int)a->psbbnLook))
     return -1;
   if(a->background!=old->background&&setLibraryBackground((LibraryBackground)a->background)) {
     if(lookChanged) (void)psbbnBackgroundSetLook((int)old->psbbnLook);
@@ -470,7 +475,9 @@ int uiAppearanceLoop(Target *target) {
   state.pending=state.runtime=state.saved;
   state.theme=appearanceResetThemeIndex(&state.saved);
   // Empty-library entry has not run the library's appearance initialization.
-  int previewError=psbbnBackgroundSetLook((int)state.saved.psbbnLook)!=0;
+  int previewError=0;
+  if(state.saved.background==LIBRARY_BACKGROUND_PSBBN &&
+     psbbnBackgroundSetLook((int)state.saved.psbbnLook))previewError=1;
   if(setLibraryBackground((LibraryBackground)state.saved.background))previewError=1;
   if(setUIFont((UIFont)state.saved.font))previewError=1;
   if(setAmbientOrbsAppearance((AmbientOrbsAppearance)state.saved.orbsAppearance))previewError=1;
