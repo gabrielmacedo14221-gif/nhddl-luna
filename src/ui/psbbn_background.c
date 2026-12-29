@@ -226,8 +226,11 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
     return -1;
   }
 
-  if (cpsm != GS_PSM_CT32 || csm != 0 || clutType != 3 ||
-      imageSize < pixelBytes) {
+    /* TIM2 ClutType contains flags in bits 6-7; only its low six bits
+     identify the palette colour encoding. Bit 7 is a valid CLUT order flag
+     and must not make a valid RGBA32 palette fail validation. */
+if (cpsm != GS_PSM_CT32 || csm != 0 ||
+      (clutType & 0x3FU) != 3U || imageSize < pixelBytes) {
     free(expanded);
     return -1;
   }

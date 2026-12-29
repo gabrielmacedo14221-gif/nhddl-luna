@@ -17,6 +17,10 @@ It displays visual Game ID to trigger per-title settings on the Pixel FX line of
 
 Neutrino provides the game-launch runtime and its supported compatibility features.
 
+## Project status and technical report
+
+See [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the current PSBBN/ReNavi/Nexus background implementation status, known issues, build/test state, architecture, and remaining work.
+
 ## Usage
 
 Press **Start > Language** to choose **English** (the default), **Español**, or
