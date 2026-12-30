@@ -85,6 +85,14 @@ The latest code revision assigns distinct loader failure codes and shows the exa
 
 This is an instrumented diagnostic build, not yet a confirmed fix. The next PS2/emulator run should report the new specific message. If it reports a stage that the independently inspected source bytes should pass, inspect the linked ELF symbols and embedded byte range (psbbnSpace0Data, psbbnSpace0DataSize) next. If it reaches allocation failure, investigate EE heap pressure and alignment. If it reaches format rejection, log the actual TEX0/PSM fields from the runtime buffer.
 
+## 3B. Root-cause correction for "TIM2 decompression failed"
+
+The diagnostic run returned `PSBBN L1: TIM2 decompression failed`. Inspection found a concrete loader logic defect: raw TIM2 was recognized only when BOTH its magic was `TIM2` AND its runtime byte count exactly matched a separately hard-coded expanded-size constant. If the byte count differs, the loader incorrectly sends the raw TIM2 bytes to zlib `uncompress()`, which fails.
+
+The loader now detects raw data using the TIM2 magic alone and uses the actual embedded byte count for all picture-bound checks. The expected expanded size is used only on the compressed-data path. This also supports raw TIM2 variants with different palette/mipmap sizes. Allocation failure for the compressed path is reported separately from decompression failure.
+
+This is a targeted root-cause correction for the exact observed diagnostic. It is not marked hardware-verified until a newly compiled ELF loads the first layer successfully.
+
 ## 4. Source assets and provenance
 
 The original ReNavi assets are embedded byte-for-byte from the archive repository's `ReNavi` branch. The Nexus wallpaper assets are from its `Nexus` branch.
