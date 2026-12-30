@@ -167,26 +167,38 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
   uLongf fileSize = (uLongf)expandedSize;
   uint32_t total, clutSize, imageSize, pixelBytes, paletteBytes;
   uint32_t width, height, psm, cpsm, csm, expectedColors, allocation;
+  uint32_t dataSize;
   uint16_t pictureHeaderSize, colors;
   int imageType, clutType;
 
-  if (!entry || !source || !sourceSize || expandedSize < 64U)
+  if (!entry || !source || !sourceSize)
     return 1;
 
-  /* Raw archive TIM2 data is parsed in place; only compressed legacy data
-     needs a temporary decompression buffer. This removes a 256 KiB copy. */
-  if (!(sourceSize == expandedSize && memcmp(source, "TIM2", 4) == 0)) {
+  /*
+   * Raw TIM2 must be detected by its magic, not by comparing its byte count
+   * with a separately hard-coded expanded size. A valid raw TIM2 can have a
+   * different length (e.g. another palette/mipmap layout); treating it as
+   * zlib data makes uncompress() fail with Z_DATA_ERROR.
+   */
+  if (sourceSize >= 4U && memcmp(source, "TIM2", 4) == 0) {
+    file = source;
+    dataSize = sourceSize;
+  } else {
+    if (expandedSize < 64U)
+      return 2;
     expanded = (unsigned char *)memalign(128, expandedSize);
-    if (!expanded) return -1;
+    if (!expanded)
+      return 8;
     if (uncompress(expanded, &fileSize, source, sourceSize) != Z_OK ||
         fileSize != expandedSize) {
       free(expanded);
       return 2;
     }
     file = expanded;
+    dataSize = expandedSize;
   }
 
-  if (memcmp(file, "TIM2", 4) != 0 || file[4] != 4 ||
+  if (dataSize < 64U || memcmp(file, "TIM2", 4) != 0 || file[4] != 4 ||
       readLE16(file + 6) != 1) {
     free(expanded);
     return 3;
@@ -203,7 +215,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
   height = readLE16(file + 38);
 
   if (pictureHeaderSize != 48 || total < pictureHeaderSize ||
-      total > expandedSize - 16U ||
+      total > dataSize - 16U ||
       imageSize > total - pictureHeaderSize ||
       clutSize > total - pictureHeaderSize - imageSize ||
       !width || !height || width > 1024U || height > 1024U) {
