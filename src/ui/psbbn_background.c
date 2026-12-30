@@ -66,6 +66,7 @@ typedef struct {
   int ready;
   int failed;
   int bound;
+  int loadError;
 } PsbbnTexture;
 
 typedef struct {
@@ -170,7 +171,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
   int imageType, clutType;
 
   if (!entry || !source || !sourceSize || expandedSize < 64U)
-    return -1;
+    return 1;
 
   /* Raw archive TIM2 data is parsed in place; only compressed legacy data
      needs a temporary decompression buffer. This removes a 256 KiB copy. */
@@ -180,7 +181,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
     if (uncompress(expanded, &fileSize, source, sourceSize) != Z_OK ||
         fileSize != expandedSize) {
       free(expanded);
-      return -1;
+      return 2;
     }
     file = expanded;
   }
@@ -188,7 +189,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
   if (memcmp(file, "TIM2", 4) != 0 || file[4] != 4 ||
       readLE16(file + 6) != 1) {
     free(expanded);
-    return -1;
+    return 3;
   }
 
   total = readLE32(file + 16);
@@ -207,7 +208,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
       clutSize > total - pictureHeaderSize - imageSize ||
       !width || !height || width > 1024U || height > 1024U) {
     free(expanded);
-    return -1;
+    return 4;
   }
 
   const uint64_t tex0 = readLE64(file + 40);
@@ -223,7 +224,7 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
     expectedColors = 256U;
   } else {
     free(expanded);
-    return -1;
+    return 5;
   }
 
     /* TIM2 ClutType contains flags in bits 6-7; only its low six bits
@@ -232,20 +233,20 @@ static int psbbnLoadTim2(PsbbnTexture *entry,
 if (cpsm != GS_PSM_CT32 || csm != 0 ||
       (clutType & 0x3FU) != 3U || imageSize < pixelBytes) {
     free(expanded);
-    return -1;
+    return 6;
   }
 
   paletteBytes = expectedColors * 4U;
   if (clutSize < paletteBytes) {
     free(expanded);
-    return -1;
+    return 7;
   }
 
   allocation = align128(pixelBytes + paletteBytes);
   pixels = (unsigned char *)memalign(128, allocation);
   if (!pixels) {
     free(expanded);
-    return -1;
+    return 8;
   }
   memset(pixels, 0, allocation);
   memcpy(pixels, file + 16U + pictureHeaderSize, pixelBytes);
@@ -577,9 +578,13 @@ static int psbbnLoadTexture(int index) {
     case PSBBN_TEX_ECLIPSE_LAYER1:data=psbbnNexusEclipse1;size=psbbnNexusEclipse1Size;expandedSize=132160U;break;
     default:return -1;
   }
-  if(!textures[index].ready&&!textures[index].failed&&
-     psbbnLoadTim2(&textures[index],data,size,expandedSize)!=0)
-    textures[index].failed=1;
+  if(!textures[index].ready&&!textures[index].failed) {
+    const int error=psbbnLoadTim2(&textures[index],data,size,expandedSize);
+    if(error) {
+      textures[index].failed=1;
+      textures[index].loadError=error;
+    }
+  }
   return textures[index].ready?0:-1;
 }
 static int psbbnHasAllocatedTextures(void) {
@@ -626,10 +631,16 @@ int psbbnBackgroundPrepare(void) {
   const int farLayer=psbbnLookFarLayer(activeLook);
   lastPrepareError=0;
   if(!gsGlobal) { lastPrepareError=1; return -1; }
-  if(psbbnLoadTexture(layer0)) { lastPrepareError=10+layer0; return -1; }
-  if(psbbnLoadTexture(layer1)) { lastPrepareError=20+layer1; return -1; }
+  if(psbbnLoadTexture(layer0)) {
+    lastPrepareError=1000+(layer0*100)+textures[layer0].loadError;
+    return -1;
+  }
+  if(psbbnLoadTexture(layer1)) {
+    lastPrepareError=2000+(layer1*100)+textures[layer1].loadError;
+    return -1;
+  }
   if(farLayer>=0 && psbbnLoadTexture(farLayer))
-    lastPrepareError=30+farLayer;
+    lastPrepareError=3000+(farLayer*100)+textures[farLayer].loadError;
   if(!cloudTexture.ready&&!cloudTexture.failed)(void)psbbnLoadCloudPattern();
   (void)psbbnBind(&textures[layer0]);
   (void)psbbnBind(&textures[layer1]);

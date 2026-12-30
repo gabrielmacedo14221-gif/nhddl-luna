@@ -153,9 +153,31 @@ typedef struct {
 static const char *appearancePsbbnPrepareError(void) {
   const int error=psbbnBackgroundLastError();
   if(error==1)return "PSBBN renderer: graphics context unavailable";
-  if(error>=10&&error<20)return "PSBBN layer 1 texture load failed";
-  if(error>=20&&error<30)return "PSBBN layer 2 texture load failed";
-  if(error>=30&&error<40)return "PSBBN far texture load failed";
+  if(error>=1000&&error<2000) {
+    const int reason=error%100;
+    if(reason==1)return "PSBBN L1: invalid asset pointer/size";
+    if(reason==2)return "PSBBN L1: TIM2 decompression failed";
+    if(reason==3)return "PSBBN L1: invalid TIM2 header";
+    if(reason==4)return "PSBBN L1: invalid TIM2 image bounds";
+    if(reason==5)return "PSBBN L1: unsupported PSM/image type";
+    if(reason==6)return "PSBBN L1: unsupported CLUT format";
+    if(reason==7)return "PSBBN L1: CLUT is too small";
+    if(reason==8)return "PSBBN L1: EE memory allocation failed";
+    return "PSBBN L1: unknown TIM2 loader error";
+  }
+  if(error>=2000&&error<3000) {
+    const int reason=error%100;
+    if(reason==1)return "PSBBN L2: invalid asset pointer/size";
+    if(reason==2)return "PSBBN L2: TIM2 decompression failed";
+    if(reason==3)return "PSBBN L2: invalid TIM2 header";
+    if(reason==4)return "PSBBN L2: invalid TIM2 image bounds";
+    if(reason==5)return "PSBBN L2: unsupported PSM/image type";
+    if(reason==6)return "PSBBN L2: unsupported CLUT format";
+    if(reason==7)return "PSBBN L2: CLUT is too small";
+    if(reason==8)return "PSBBN L2: EE memory allocation failed";
+    return "PSBBN L2: unknown TIM2 loader error";
+  }
+  if(error>=3000&&error<4000)return "PSBBN far texture failed";
   return "PSBBN background initialization failed";
 }
 static void appearanceReleaseButtons(void) {
