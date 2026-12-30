@@ -53,6 +53,38 @@ It no longer rejects a valid texture solely because an upper CLUT flag is presen
 
 **Important:** this is a targeted correction based on the TIM2 field definition. It still needs a fresh compile and a runtime test against the actual ReNavi asset. If the error persists, the next diagnostic step is to expose individual parser rejection codes (file header, picture count, picture sizes, PSM/image type, CPSM/CSM, palette size, allocation) rather than broadening validation blindly.
 
+## 3A. Follow-up after the first-layer failure persisted
+
+The user confirmed that the CLUT-mask change did not resolve the runtime error. The actual archived ReNavi layer-0 TIM2 was then parsed independently from its raw bytes. Its header values are:
+
+| Field | Verified value |
+|---|---:|
+| File size | 262,272 bytes |
+| TIM2 version / picture count | 4 / 1 |
+| Picture header size | 48 bytes |
+| Total picture size | 262,256 bytes |
+| Image size / CLUT size | 262,144 / 64 bytes |
+| Width × height | 1024 × 512 |
+| Image type / GS PSM | 4 / 0x14 (PSMT4) |
+| Palette entries / CLUT type | 16 / 3 |
+| TEX0 CPSM / CSM | 0 (CT32) / 0 |
+
+These values satisfy the current parser's documented PSMT4, size, and palette checks. Therefore the previous change was not a sufficient diagnosis and must not be described as a confirmed fix.
+
+### New diagnostic instrumentation
+
+The latest code revision assigns distinct loader failure codes and shows the exact first- or second-layer stage in the appearance preview:
+1. invalid asset pointer/size;
+2. decompression failure;
+3. invalid TIM2 file header;
+4. invalid picture bounds/dimensions;
+5. unsupported PSM/image type;
+6. unsupported CLUT format or image size;
+7. insufficient CLUT size;
+8. EE RAM allocation failure.
+
+This is an instrumented diagnostic build, not yet a confirmed fix. The next PS2/emulator run should report the new specific message. If it reports a stage that the independently inspected source bytes should pass, inspect the linked ELF symbols and embedded byte range (psbbnSpace0Data, psbbnSpace0DataSize) next. If it reaches allocation failure, investigate EE heap pressure and alignment. If it reaches format rejection, log the actual TEX0/PSM fields from the runtime buffer.
+
 ## 4. Source assets and provenance
 
 The original ReNavi assets are embedded byte-for-byte from the archive repository's `ReNavi` branch. The Nexus wallpaper assets are from its `Nexus` branch.
