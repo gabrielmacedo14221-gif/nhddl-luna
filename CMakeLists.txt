@@ -246,6 +246,11 @@ add_executable(nuld_renderer_probe_unc EXCLUDE_FROM_ALL
 )
 target_include_directories(nuld_renderer_probe_unc PRIVATE
     ${NULD_RENDERER_DIR}
+    $ENV{PS2SDK}/common/include
+    $ENV{PS2SDK}/ee/dma/include
+    $ENV{PS2SDK}/ee/draw/include
+    $ENV{PS2SDK}/ee/graph/include
+    $ENV{PS2SDK}/ee/packet/include
 )
 target_compile_options(nuld_renderer_probe_unc PRIVATE -O2 -G0)
 target_link_libraries(nuld_renderer_probe_unc
