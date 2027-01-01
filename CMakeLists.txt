@@ -232,3 +232,45 @@ add_custom_command(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     COMMENT "Packing ${EE_BIN} as ${EE_BIN_PKD}"
 )
+
+
+# Standalone validation target for the NULD-derived native 1280x720 renderer.
+# EXCLUDE_FROM_ALL keeps the normal LUNA executable and its 480i/480p path
+# unchanged; CI builds this probe explicitly as a separate ELF.
+set(NULD_RENDERER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/nuld_renderer")
+add_executable(nuld_renderer_probe_unc EXCLUDE_FROM_ALL
+    tests/nuld_renderer_probe/main.c
+    ${NULD_RENDERER_DIR}/gfx.c
+    ${NULD_RENDERER_DIR}/ui_data.c
+    ${NULD_RENDERER_DIR}/font_data.c
+)
+target_include_directories(nuld_renderer_probe_unc PRIVATE
+    ${NULD_RENDERER_DIR}
+)
+target_compile_options(nuld_renderer_probe_unc PRIVATE -O2 -G0)
+target_link_libraries(nuld_renderer_probe_unc
+    font
+    packet
+    dma
+    graph
+    draw
+    pad
+    m
+)
+target_link_options(nuld_renderer_probe_unc PRIVATE
+    -s
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linkfile
+)
+set_target_properties(nuld_renderer_probe_unc PROPERTIES
+    OUTPUT_NAME "nuld-renderer-probe-unc"
+    SUFFIX ".elf"
+)
+add_custom_command(
+    TARGET nuld_renderer_probe_unc
+    POST_BUILD
+    COMMAND ${PS2DEV}/bin/ps2-packer
+            $<TARGET_FILE:nuld_renderer_probe_unc>
+            ${CMAKE_CURRENT_BINARY_DIR}/nuld-renderer-probe.elf
+    BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/nuld-renderer-probe.elf
+    COMMENT "Packing standalone NULD renderer probe"
+)

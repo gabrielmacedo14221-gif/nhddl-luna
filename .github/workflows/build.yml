@@ -28,10 +28,15 @@ jobs:
         cmake -B build
         cmake --build build
 
+    - name: Compile isolated native 720p renderer probe
+      run: |
+        cmake --build build --target nuld_renderer_probe_unc
+
     - name: Prepare artifacts
       if: steps.make.outcome == 'success'
       run: |
         mv build/luna.elf luna.elf
+        mv build/nuld-renderer-probe.elf nuld-renderer-probe.elf
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
@@ -40,6 +45,7 @@ jobs:
         name: artifacts
         path: |
           luna.elf
+          nuld-renderer-probe.elf
           README.md
           examples/*.yaml
 
